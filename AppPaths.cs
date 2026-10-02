@@ -26,6 +26,10 @@ public static class AppPaths
     public static string ActivityJson => Path.Combine(DataDirectory, "activity.json");
     public static string ProjectTemplatesJson => Path.Combine(DataDirectory, "project-templates.json");
     public static string BridgeClientsJson => Path.Combine(DataDirectory, "bridge-clients.json");
+    public static string BridgeDirectory => Path.Combine(DataDirectory, "bridge");
+    public static string BridgeDeferredJson => Path.Combine(BridgeDirectory, "deferred.json");
+    /// <summary>Снимок последней выгрузки и резервные копии .cfe расширения клиента.</summary>
+    public static string BridgeClientStateDirectory(Guid clientId) => Path.Combine(BridgeDirectory, clientId.ToString("N"));
     public static string WebAppsDirectory => Path.Combine(DataDirectory, "web-apps");
 
     public static void EnsureDataDirectory()

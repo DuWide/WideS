@@ -7,6 +7,8 @@ namespace WideS.BridgeAgent.Services;
 /// <summary>Обработчик HTTP-запросов агента (ключ уже проверен в MiniHttpServer).</summary>
 public sealed class BridgeApi(ComHelperHost helpers)
 {
+    private readonly JobRunner _jobs = new();
+
     public static string AgentVersion => typeof(BridgeApi).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
 
     public IReadOnlyList<OneCPlatform> Platforms { get; set; } = [];
@@ -23,6 +25,18 @@ public sealed class BridgeApi(ComHelperHost helpers)
                 return req.Method == "GET" ? BridgeResponse.Json(200, StatusJson()) : MethodNotAllowed();
             case "/extensions/list":
                 return req.Method == "POST" ? await ListExtensionsAsync(req, ct) : MethodNotAllowed();
+            case "/jobs/result":
+                {
+                    if (req.Method != "POST") return MethodNotAllowed();
+                    var id = JsonNode.Parse(req.BodyText)?["jobId"]?.GetValue<string>();
+                    return id is null ? Error(400, "Нет jobId.") : BridgeResponse.Json(200, _jobs.Result(id).ToJsonString(JsonOpts));
+                }
+            case "/extension/dump":
+            case "/extension/backup":
+            case "/extension/load":
+            case "/extension/apply":
+            case "/extension/restore":
+                return req.Method == "POST" ? StartExtensionJob(req) : MethodNotAllowed();
             default:
                 return Error(404, "Неизвестный адрес: " + req.Path);
         }
@@ -69,6 +83,32 @@ public sealed class BridgeApi(ComHelperHost helpers)
         var result = await helpers.RunAsync(Platform.Bitness, "extensions", cs, TimeSpan.FromMinutes(3), ct);
         var ok = result.TryGetProperty("ok", out var okEl) && okEl.ValueKind == JsonValueKind.True;
         return BridgeResponse.Json(ok ? 200 : 502, result.GetRawText());
+    }
+
+    /// <summary>Операции конфигуратора с расширением — фоновым заданием; ответ сразу {ok, jobId}.</summary>
+    private BridgeResponse StartExtensionJob(BridgeRequest req)
+    {
+        if (Platform is null) return Error(503, "Платформа 1С не найдена.");
+        ExtensionRequest? body;
+        try { body = JsonSerializer.Deserialize<ExtensionRequest>(req.BodyText); }
+        catch (JsonException) { return Error(400, "Тело запроса должно быть JSON."); }
+        if (body is null) return Error(400, "Пустой запрос.");
+        if (!DesignerArgs.IsValidExtensionName(body.Extension)) return Error(400, "Некорректное имя расширения.");
+        try { DesignerArgs.Connection(body.Base); }
+        catch (ArgumentException ex) { return Error(400, ex.Message); }
+
+        var designer = new DesignerBatch(Platform);
+        var path = req.Path.TrimEnd('/').ToLowerInvariant();
+        Func<CancellationToken, Task<JsonObject>> work = path switch
+        {
+            "/extension/dump" => ct => designer.DumpAsync(body, ct),
+            "/extension/backup" => ct => designer.BackupAsync(body, ct),
+            "/extension/load" => ct => designer.LoadAsync(body, ct),
+            "/extension/apply" => ct => designer.ApplyAsync(body, ct),
+            _ => ct => designer.RestoreAsync(body, ct)
+        };
+        var id = _jobs.Start(work);
+        return BridgeResponse.Json(200, new JsonObject { ["ok"] = true, ["jobId"] = id }.ToJsonString(JsonOpts));
     }
 
     private static BridgeResponse MethodNotAllowed() => Error(405, "Метод не поддерживается.");

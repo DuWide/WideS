@@ -17,13 +17,22 @@ public interface IBridgeContext
 {
     Task<BridgeSnapshot> GetSnapshotAsync();
     void Log(string status, string message);
+    /// <summary>Папка расширения клиента; если не задана — создаёт папку по умолчанию и сохраняет её в карточке.</summary>
+    Task<string> EnsureExtensionFolderAsync(Guid clientId);
+    /// <summary>Изменилось состояние операций/очереди — обновить раздел.</summary>
+    void ExtensionStateChanged();
 }
 
 public static class BridgeMcpTools
 {
-    public static McpToolRegistry CreateRegistry(IBridgeContext ctx) => new McpToolRegistry()
-        .Register(new BridgeStatusTool(ctx))
-        .Register(new ListExtensionsTool(ctx));
+    public static McpToolRegistry CreateRegistry(IBridgeContext ctx, BridgeExtensionService svc)
+    {
+        var r = new McpToolRegistry()
+            .Register(new BridgeStatusTool(ctx, svc))
+            .Register(new ListExtensionsTool(ctx));
+        foreach (var t in BridgeExtensionTools.Create(svc)) r.Register(t);
+        return r;
+    }
 
     internal static JsonObject ClientJson(BridgeClientItem c) => new()
     {
@@ -45,12 +54,13 @@ public static class BridgeMcpTools
 }
 
 /// <summary>bridge_status — активный клиент, база, расширение, состояние агента и локальные папки.</summary>
-public sealed class BridgeStatusTool(IBridgeContext ctx) : IMcpTool
+public sealed class BridgeStatusTool(IBridgeContext ctx, BridgeExtensionService svc) : IMcpTool
 {
     public string Name => "bridge_status";
     public string Description =>
         "Состояние 1С-моста WideS: активный клиент, база 1С, привязанное расширение, подключён ли агент на сервере клиента " +
-        "(версии платформ, COM-коннектор), пути к локальной папке расширения и к выгрузке конфигурации базы (читайте метаданные оттуда).";
+        "(версии платформ, COM-коннектор), локальная папка расширения (её правите и отправляете push_extension), " +
+        "папка выгрузки конфигурации базы (метаданные основной конфигурации читайте оттуда, она только для чтения), резервные копии, отложенные операции, результат последней операции.";
     public JsonObject InputSchema => DelegateMcpTool.NoArgs();
 
     public async Task<McpToolResult> CallAsync(JsonElement arguments, CancellationToken ct)
@@ -66,6 +76,15 @@ public sealed class BridgeStatusTool(IBridgeContext ctx) : IMcpTool
             result["hint"] = "В WideS не выбран клиент: раздел «1С-мост» → добавьте или выберите клиента.";
             return McpToolResult.Json(result);
         }
+        var local = await svc.LocalStateAsync();
+        result["extensionWork"] = local;
+        result["configDump"] = string.IsNullOrWhiteSpace(s.Client.ConfigDumpFolder)
+            ? "Папка выгрузки конфигурации базы не указана (карточка клиента в WideS)."
+            : Directory.Exists(s.Client.ConfigDumpFolder)
+                ? $"Метаданные основной конфигурации читайте из {s.Client.ConfigDumpFolder} (только чтение)."
+                : $"Папка выгрузки конфигурации не найдена: {s.Client.ConfigDumpFolder}";
+        result["lastOperation"] = svc.LastOperation?.DeepClone();
+        result["workflow"] = "pull_extension → правка файлов в extensionFolder → push_extension (резервная копия, загрузка, применение) → при необходимости rollback_extension.";
         if (s.Link is null)
         {
             result["hint"] = BridgeMcpTools.NotConnectedHint;
@@ -138,7 +157,7 @@ public sealed class BridgeMcpHost : IAsyncDisposable
         .Split('+')[0];
 
     public static string CursorConfigJson(int port) =>
-        "{\n  \"mcpServers\": {\n    \"wides-1c\": {\n      \"url\": \"http://localhost:" + port + "/mcp\"\n    }\n  }\n}";
+        "{\n  \"mcpServers\": {\n    \"" + CursorMcpConfig.ServerKey + "\": {\n      \"url\": \"" + CursorMcpConfig.Url(port) + "\"\n    }\n  }\n}";
 
     public async Task StartAsync(McpToolRegistry registry, int port)
     {

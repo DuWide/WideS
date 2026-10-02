@@ -32,6 +32,9 @@ public partial class MainWindow : IBridgeContext
     private BridgeLink? _bridgePendingLink;
     private bool _bridgeConnecting;
     private readonly List<string> _bridgeLog = [];
+    private BridgeExtensionService? _bridgeExtSvc;
+    private BridgeExtensionService BridgeExt => _bridgeExtSvc ??= new BridgeExtensionService(this);
+    private readonly DispatcherTimer _bridgeDeferredTimer = new() { Interval = TimeSpan.FromMinutes(1) };
     private WpfTextBox? _bridgeLogBox;
 
     private void InitializeBridge()
@@ -57,11 +60,19 @@ public partial class MainWindow : IBridgeContext
         }
 
         _bridgeHealthTimer.Tick += async (_, _) => await BridgeHealthCheckAsync();
+        _bridgeDeferredTimer.Tick += async (_, _) =>
+        {
+            if (_bridgeLink is null || _bridgeConnectedId is not Guid id) return;
+            try { await BridgeExt.RetryDueAsync(id); }
+            catch (Exception ex) { BridgeLog("ERR", "Отложенная операция: " + ex.Message); }
+        };
+        _bridgeDeferredTimer.Start();
     }
 
     private void ShutdownBridge()
     {
         _bridgeHealthTimer.Stop();
+        _bridgeDeferredTimer.Stop();
         _bridgeClipboard?.Dispose();
         try { _bridgeMcp.StopAsync().Wait(2000); } catch { }
     }
@@ -72,7 +83,7 @@ public partial class MainWindow : IBridgeContext
     {
         try
         {
-            await _bridgeMcp.StartAsync(BridgeMcpTools.CreateRegistry(this), BridgeMcpPort);
+            await _bridgeMcp.StartAsync(BridgeMcpTools.CreateRegistry(this, BridgeExt), BridgeMcpPort);
             _bridgeMcpError = null;
             BridgeLog("OK", $"MCP для Cursor запущен: {_bridgeMcp.Url}");
         }
@@ -99,6 +110,114 @@ public partial class MainWindow : IBridgeContext
     }).Task;
 
     void IBridgeContext.Log(string status, string message) => Dispatcher.BeginInvoke(() => BridgeLog(status, message));
+
+    Task<string> IBridgeContext.EnsureExtensionFolderAsync(Guid clientId) => Dispatcher.InvokeAsync(() =>
+    {
+        var c = _bridge.Clients.First(x => x.Id == clientId);
+        if (string.IsNullOrWhiteSpace(c.ExtensionFolder))
+        {
+            c.ExtensionFolder = BridgeExtensionService.DefaultExtensionFolder(c);
+            SaveBridge();
+            BridgeLog("OK", $"Папка расширения для «{c.Name}»: {c.ExtensionFolder}");
+        }
+        Directory.CreateDirectory(c.ExtensionFolder);
+        return c.ExtensionFolder;
+    }).Task;
+
+    void IBridgeContext.ExtensionStateChanged() => Dispatcher.BeginInvoke(() =>
+    {
+        if (_currentViewKey == "bridge") ShowBridge();
+    });
+
+    // ---------- Cursor ----------
+
+    private void ConnectCursor()
+    {
+        try
+        {
+            var r = CursorMcpConfig.Apply(BridgeMcpPort);
+            BridgeLog("OK", $"Cursor: {r.Message} {r.Path}" + (r.BackupPath is null ? "" : $" (копия: {r.BackupPath})"));
+            WpfMessageBox.Show(this, r.Changed ? r.Message : r.Message + "\nЕсли инструменты WideS в Cursor не видны — перезапустите Cursor.", "WideS",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            BridgeLog("ERR", "Cursor: " + ex.Message);
+            WpfMessageBox.Show(this, "Не удалось записать настройку Cursor: " + ex.Message, "WideS", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    // ---------- Расширение (из раздела) ----------
+
+    private async Task BridgePullFromUiAsync()
+    {
+        var r = await BridgeExt.PullAsync(false);
+        if (r["ok"]?.GetValue<bool>() != true && r["localChanges"] is not null &&
+            WpfMessageBox.Show(this, r["error"] + "\n\nПерезаписать локальные изменения версией из базы?", "WideS",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
+            await BridgeExt.PullAsync(true);
+    }
+
+    private async Task BridgePushFromUiAsync()
+    {
+        var r = await BridgeExt.PushAsync();
+        var msg = r["status"]?.ToString() switch
+        {
+            "applied" => $"Расширение обновлено и применено ({r["loadMode"]}, {r["seconds"]} с). Резервная копия: {r["backup"]}.",
+            "no-changes" => "Изменений нет.",
+            "locked" => r["message"]?.ToString() ?? "База занята — операция отложена.",
+            _ => "Ошибка: " + r["error"]
+        };
+        WpfMessageBox.Show(this, msg, "WideS");
+    }
+
+    private async Task BridgeRollbackFromUiAsync()
+    {
+        var list = await BridgeExt.ListBackupsAsync();
+        var items = (list["backups"] as JsonArray ?? [])
+            .Select(b => ($"{b!["name"]}  ·  {b["sizeKb"]} КБ", (object)b["name"]!.ToString())).ToList();
+        if (items.Count == 0) { WpfMessageBox.Show(this, "Резервных копий пока нет (они делаются перед каждой отправкой).", "WideS"); return; }
+        if (PickFromList("Откатить расширение из копии", items) is not string name) return;
+        if (WpfMessageBox.Show(this, $"Загрузить в базу расширение из копии {name} и применить?", "WideS",
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        var r = await BridgeExt.RollbackAsync(name);
+        WpfMessageBox.Show(this, r["status"]?.ToString() switch
+        {
+            "applied" => $"Откат выполнен ({name}).",
+            "locked" => r["message"]?.ToString() ?? "База занята — откат отложен.",
+            _ => "Ошибка: " + r["error"]
+        }, "WideS");
+    }
+
+    private Border? BridgeDeferredCard()
+    {
+        var items = BridgeExt.Queue.Load().OrderByDescending(i => i.CreatedAt).Take(10).ToList();
+        if (items.Count == 0 && BridgeExt.BusyWith is null) return null;
+        var card = BridgePanel();
+        var stack = new StackPanel();
+        stack.Children.Add(Text("Операции с расширением", 14, (WpfBrush)FindResource("TextBrush"), new Thickness(0, 0, 0, 8), FontWeights.SemiBold));
+        if (BridgeExt.BusyWith is not null) stack.Children.Add(Muted("Выполняется: " + BridgeExt.BusyWith));
+        foreach (var i in items)
+        {
+            var line = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
+            var buttons = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+            if (i.Status == "pending")
+                buttons.Children.Add(CompactActionButton("Повторить сейчас", () => _ = BridgeExt.RetryAsync(i.Id)));
+            buttons.Children.Add(CompactActionButton("Удалить", () => BridgeExt.RemoveDeferred(i.Id)));
+            DockPanel.SetDock(buttons, Dock.Right);
+            line.Children.Add(buttons);
+            var info = i.Status == "pending"
+                ? $"Ждёт: {BridgeExtensionService.KindTitle(i.Kind)} · {i.ClientName} / {i.Extension} · следующая попытка {i.NextAttemptAt:dd.MM HH:mm} (каждые {i.IntervalMinutes} мин) · попыток {i.Attempts}"
+                : $"Выполнено {i.DoneAt:dd.MM HH:mm}: {BridgeExtensionService.KindTitle(i.Kind)} · {i.ClientName} / {i.Extension}";
+            var tb = Text(info, 12, (WpfBrush)FindResource(i.Status == "pending" ? "TextBrush" : "MutedBrush"), new Thickness(0, 0, 8, 0));
+            tb.TextWrapping = TextWrapping.Wrap;
+            tb.ToolTip = string.IsNullOrWhiteSpace(i.LastError) ? null : i.LastError;
+            line.Children.Add(tb);
+            stack.Children.Add(line);
+        }
+        card.Child = stack;
+        return card;
+    }
 
     /// <summary>Активный клиент: подключённый, иначе выбранный.</summary>
     private BridgeClientItem? ActiveBridgeClient() =>
@@ -272,6 +391,7 @@ public partial class MainWindow : IBridgeContext
         root.Children.Add(top);
 
         root.Children.Add(BridgeStatusCard());
+        if (BridgeDeferredCard() is { } deferredCard) root.Children.Add(deferredCard);
 
         if (_bridgePendingLink is not null)
         {
@@ -377,16 +497,8 @@ public partial class MainWindow : IBridgeContext
         Grid.SetColumn(text, 1);
         grid.Children.Add(text);
 
-        var copy = CompactActionButton("Настройка Cursor", () =>
-        {
-            try
-            {
-                WpfClipboard.SetText(BridgeMcpHost.CursorConfigJson(BridgeMcpPort));
-                BridgeLog("OK", "Настройка MCP для Cursor (mcp.json) скопирована в буфер.");
-            }
-            catch (Exception ex) { BridgeLog("ERR", "Буфер обмена: " + ex.Message); }
-        });
-        copy.ToolTip = "Скопировать содержимое mcp.json для Cursor";
+        var copy = CompactActionButton("Подключить Cursor", ConnectCursor);
+        copy.ToolTip = $"Записать сервер «{CursorMcpConfig.ServerKey}» в {CursorMcpConfig.DefaultPath} (остальные серверы не трогаются, старый файл сохраняется копией)";
         copy.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(copy, 2);
         grid.Children.Add(copy);
@@ -451,14 +563,21 @@ public partial class MainWindow : IBridgeContext
         }
         if (isConnected)
             actions.Children.Add(CompactActionButton("Расширения", () => _ = PickBridgeExtensionAsync(client)));
-        var menu = new List<(string, Action)>
+        var menu = new List<(string, Action)>();
+        if (isConnected && !string.IsNullOrWhiteSpace(client.ExtensionName))
+        {
+            menu.Add(("Выгрузить расширение в папку (pull)", () => _ = BridgePullFromUiAsync()));
+            menu.Add(("Отправить изменения в базу (push)", () => _ = BridgePushFromUiAsync()));
+            menu.Add(("Откатить из резервной копии…", () => _ = BridgeRollbackFromUiAsync()));
+        }
+        menu.AddRange(new List<(string, Action)>
         {
             ("Сделать выбранным", () => SelectBridgeClient(client)),
             ("Изменить", () => EditBridgeClient(client)),
             ("Открыть папку расширения", () => OpenBridgeFolder(client.ExtensionFolder)),
             ("Открыть папку выгрузки конфигурации", () => OpenBridgeFolder(client.ConfigDumpFolder)),
             ("Удалить", () => DeleteBridgeClient(client))
-        };
+        });
         actions.Children.Add(RowOverflowButton(menu.ToArray()));
         Grid.SetColumn(actions, 2);
         grid.Children.Add(actions);
@@ -480,7 +599,7 @@ public partial class MainWindow : IBridgeContext
         var card = BridgePanel();
         var stack = new StackPanel();
         stack.Children.Add(Text("Настройки моста", 14, (WpfBrush)FindResource("TextBrush"), new Thickness(0, 0, 0, 8), FontWeights.SemiBold));
-        stack.Children.Add(Muted("Порт MCP-сервера для Cursor (только этот компьютер). После смены обновите url в mcp.json."));
+        stack.Children.Add(Muted("Порт MCP-сервера для Cursor (только этот компьютер). При смене порта запись WideS в mcp.json Cursor обновится сама."));
         var line = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
         var portBox = new WpfTextBox { Text = BridgeMcpPort.ToString(), Width = 120, Margin = new Thickness(0, 3, 8, 3), VerticalContentAlignment = VerticalAlignment.Center };
         line.Children.Add(portBox);
@@ -493,6 +612,12 @@ public partial class MainWindow : IBridgeContext
             }
             _settings.BridgeMcpPort = port;
             _settingsStore.Save(_settings);
+            try
+            {
+                var r = CursorMcpConfig.Apply(port, onlyIfPresent: true);
+                BridgeLog("OK", r.Changed ? $"mcp.json Cursor обновлён на порт {port} — перезапустите Cursor." : "Cursor: " + r.Message);
+            }
+            catch (Exception ex) { BridgeLog("ERR", "Cursor mcp.json: " + ex.Message); }
             _ = StartBridgeMcpAsync();
         }, false));
         stack.Children.Add(line);

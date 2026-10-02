@@ -23,7 +23,7 @@ public sealed record BridgeResponse(int Status, string Body, string ContentType 
 public sealed class MiniHttpServer : IAsyncDisposable
 {
     private const int MaxHeaderBytes = 32 * 1024;
-    private const int MaxBodyBytes = 4 * 1024 * 1024;
+    private const int MaxBodyBytes = 96 * 1024 * 1024; // zip расширения / .cfe в base64
 
     private readonly SessionKey? _key;
     private readonly Func<BridgeRequest, CancellationToken, Task<BridgeResponse>> _handler;

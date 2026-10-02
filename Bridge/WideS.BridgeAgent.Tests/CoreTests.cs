@@ -120,3 +120,69 @@ public class MiniHttpServerTests
         Assert.Equal("{\"path\":\"/extensions/list\",\"len\":19}", await resp.Content.ReadAsStringAsync());
     }
 }
+
+public class DesignerAndOpsTests
+{
+    [Fact]
+    public void DesignerConnection()
+    {
+        Assert.Equal("/F \"C:\\b \"\"x\"\"\" /N \"Адм\" /P \"p w\"",
+            DesignerArgs.Connection(new BaseConnectionRequest { File = "C:\\b \"x\"", User = "Адм", Password = "p w" }));
+        Assert.Equal("/S \"srv:1541\\buh\"", DesignerArgs.Connection(new BaseConnectionRequest { Server = "srv:1541", Ref = "buh" }));
+    }
+
+    [Theory]
+    [InlineData("ТЕСТ", true)]
+    [InlineData("Расш1_Лиц", true)]
+    [InlineData("a b", false)]
+    [InlineData("x\" /Out", false)]
+    [InlineData("", false)]
+    public void ExtensionNames(string name, bool ok) => Assert.Equal(ok, DesignerArgs.IsValidExtensionName(name));
+
+    [Fact]
+    public void LockDetection()
+    {
+        Assert.True(DesignerArgs.LooksLocked("Ошибка установки монопольного режима"));
+        Assert.True(DesignerArgs.LooksLocked("Информационная база заблокирована другим пользователем"));
+        Assert.False(DesignerArgs.LooksLocked("Ошибка синтаксиса в модуле"));
+    }
+
+    [Fact]
+    public void HashDiffZip()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "wides-t-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, "A", "Ext"));
+        Directory.CreateDirectory(Path.Combine(root, ".git"));
+        File.WriteAllText(Path.Combine(root, "A", "Ext", "Module.bsl"), "1");
+        File.WriteAllText(Path.Combine(root, "Configuration.xml"), "c");
+        File.WriteAllText(Path.Combine(root, ".git", "HEAD"), "x");
+        var before = ExtensionOps.HashTree(root);
+        Assert.Equal(2, before.Count);
+        File.WriteAllText(Path.Combine(root, "A", "Ext", "Module.bsl"), "2");
+        File.WriteAllText(Path.Combine(root, "B.xml"), "b");
+        File.Delete(Path.Combine(root, "Configuration.xml"));
+        var d = ExtensionOps.Diff(before, ExtensionOps.HashTree(root));
+        Assert.Equal(["A/Ext/Module.bsl"], d.Changed);
+        Assert.Equal(["B.xml"], d.Added);
+        Assert.Equal(["Configuration.xml"], d.Deleted);
+        var zip = ExtensionOps.ZipFiles(root, d.Changed.Concat(d.Added));
+        using var z = new System.IO.Compression.ZipArchive(new MemoryStream(zip));
+        Assert.Equal(2, z.Entries.Count);
+        Directory.Delete(root, true);
+    }
+
+    [Fact]
+    public void DeferredQueueOnePendingPerClient()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "wides-q-" + Guid.NewGuid().ToString("N") + ".json");
+        var q = new DeferredQueue(path);
+        var id = Guid.NewGuid();
+        q.Enqueue(id, "Тест", "ТЕСТ", "push", "занято");
+        q.Enqueue(id, "Тест", "ТЕСТ", "apply", "занято снова");
+        var items = q.Load();
+        Assert.Single(items);
+        Assert.Equal("push", items[0].Kind);
+        Assert.Equal("занято снова", items[0].LastError);
+        File.Delete(path);
+    }
+}
