@@ -33,3 +33,4 @@ Desktop.ini
 # 1С-мост: опубликованный агент
 Bridge/publish/
 Bridge/publish-*/
+Bridge/Agent/

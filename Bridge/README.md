@@ -7,7 +7,7 @@
 - `WideS.BridgeAgent.ComHelper` — помощник COM на .NET Framework 4.8, собирается в x64 и x86 (разрядность = разрядность comcntr.dll) и встраивается в агент.
 - `WideS.BridgeAgent.Tests` — тесты Core (`dotnet test Bridge\WideS.Bridge.sln`).
 
-Сборка exe: `powershell -File Bridge\publish-agent.ps1` → `Bridge\publish\WideS.BridgeAgent.exe`.
+Сборка exe: `powershell -File Bridge\publish-agent.ps1` → `Bridge\Agent\WideS.BridgeAgent.exe` (рядом — `cloudflared.exe`; папка не в git).
 Рядом можно положить `cloudflared.exe`, иначе агент скачает его с GitHub при первом подключении.
 
 API (все запросы с заголовком `X-WideS-Key: <key>`):
