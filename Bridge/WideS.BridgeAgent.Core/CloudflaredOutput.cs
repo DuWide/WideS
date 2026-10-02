@@ -19,4 +19,8 @@ public static partial class CloudflaredOutput
         host = h;
         return true;
     }
+
+    /// <summary>Строка cloudflared о зарегистрированном соединении с краем Cloudflare (доказательство, что туннель поднят).</summary>
+    public static bool IsRegisteredConnection(string? line) =>
+        line is not null && line.Contains("Registered tunnel connection", StringComparison.OrdinalIgnoreCase);
 }

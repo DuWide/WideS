@@ -156,6 +156,7 @@ public partial class MainWindow
         AddNav("Заметки", "notes", ShowNotes);
         AddNav("Подключения", "connections", ShowConnections);
         AddNav("Задачи", "tasks", ShowTasks);
+        AddNav("1С-мост", "bridge", ShowBridge);
         AddNavGroup("МЕДИА");
         AddNav("Мессенджеры", "messengers", ShowMessengers);
         AddNav("Музыка", "music", ShowMusic);

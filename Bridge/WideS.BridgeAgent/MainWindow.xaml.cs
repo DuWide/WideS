@@ -162,11 +162,18 @@ public partial class MainWindow : Window
 
         var link = BridgeLink.Create(host, key.Value);
         SetStatus("Проверка через интернет…", link.BaseUrl + "/status");
-        var verifyError = await CloudflaredTunnel.VerifyAsync(link, TimeSpan.FromSeconds(60), ct);
+        var verifyError = await CloudflaredTunnel.VerifyAsync(link, TimeSpan.FromSeconds(90), ct, m => Info("Проверка: " + m));
+        var warning = false;
         if (verifyError is not null)
-            return $"Туннель поднят, но проверка /status через интернет не прошла ({verifyError}). " +
-                   "Скорее всего, антивирус/файрвол или прокси блокирует cloudflared или DNS trycloudflare.com.";
-        Ok("Сквозная проверка /status через туннель прошла.");
+        {
+            if (_tunnel.RegisteredConnections == 0)
+                return $"Туннель не подтвердился: проверка /status через интернет не прошла ({verifyError}), " +
+                       "и cloudflared не сообщил о зарегистрированных соединениях. Скорее всего, антивирус/файрвол или прокси блокирует cloudflared.";
+            warning = true;
+            Warn($"Самопроверка через интернет не прошла ({verifyError}), но cloudflared зарегистрировал соединений: {_tunnel.RegisteredConnections}. " +
+                 "Туннель, скорее всего, работает — на этом сервере просто не резолвится/не открывается адрес trycloudflare.com. WideS проверит связь со своей стороны.");
+        }
+        else Ok("Сквозная проверка /status через туннель прошла.");
 
         // 5. Буфер обмена
         var text = link.ToString();
@@ -174,7 +181,10 @@ public partial class MainWindow : Window
         LinkPanel.Visibility = Visibility.Visible;
         if (TrySetClipboard(text)) Ok("Строка подключения скопирована в буфер обмена — вставьте её в WideS.");
         else Warn("Не удалось записать буфер обмена, нажмите «Копировать».");
-        SetStatus("Подключено", "Строка wides-bridge:// в буфере обмена. Не закрывайте окно, пока работаете.", "SuccessBrush");
+        if (warning)
+            SetStatus("Подключено (с предупреждением)", "Самопроверка не прошла, но туннель зарегистрирован. Строка в буфере — WideS проверит связь сам.", "WarningBrush");
+        else
+            SetStatus("Подключено", "Строка wides-bridge:// в буфере обмена. Не закрывайте окно, пока работаете.", "SuccessBrush");
         return null;
     }
 

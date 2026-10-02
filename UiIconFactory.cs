@@ -52,6 +52,7 @@ public static class UiIconFactory
         ["nav-projects"] = new("M3.6 5.8 H9.8 L12 8.4 H20.4 V18.8 H3.6 Z"),
         ["nav-notes"] = new("M6.2 3.8 H14.1 L18.4 8.1 V20.2 H6.2 Z M14.1 3.8 V8.1 H18.4 M9.2 12.6 H15.4 M9.2 16.2 H15.4"),
         ["nav-connections"] = new("M3.6 5.2 H20.4 V15.8 H3.6 Z M9.2 19.6 H14.8 M12 15.8 V19.6"),
+        ["nav-bridge"] = new("M3.4 17.2 H20.6 M5.6 17.2 V12.4 M18.4 17.2 V12.4 M3.4 12.4 C7.4 7 16.6 7 20.6 12.4 M9.4 17.2 V9.6 M14.6 17.2 V9.6"),
         ["nav-tasks"] = new("M4.2 7.2 L6.2 9.2 L9.6 5.6 M4.2 16.4 L6.2 18.4 L9.6 14.8 M12.4 7.2 H19.8 M12.4 16.4 H19.8"),
         ["nav-messengers"] = new("M4 5.6 H20 V16 H12.4 L8 19.6 V16 H4 Z"),
         ["nav-tiktok"] = new(

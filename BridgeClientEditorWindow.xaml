@@ -1,0 +1,122 @@
+<Window x:Class="DevCockpit.BridgeClientEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Клиент 1С-моста"
+        Icon="Assets/WideS.ico"
+        Width="760"
+        Height="640"
+        MinWidth="640"
+        MinHeight="520"
+        WindowStartupLocation="CenterOwner"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        ResizeMode="CanResize"
+        Background="Transparent">
+    <Border Style="{StaticResource DialogFrame}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="42" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="56" />
+            </Grid.RowDefinitions>
+
+            <Border Grid.Row="0" Style="{StaticResource DialogHeader}"
+                    CornerRadius="7,7,0,0"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1"
+                    MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                <DockPanel LastChildFill="True">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource DialogCloseButton}" Click="Cancel_Click"><Path Data="{StaticResource CloseIconGeometry}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="13" Height="13" Stretch="Uniform" /></Button>
+                    <TextBlock Text="Клиент 1С-моста" Foreground="{StaticResource TextBrush}"
+                               FontWeight="SemiBold" FontSize="14"
+                               VerticalAlignment="Center" Margin="18,0,0,0" />
+                </DockPanel>
+            </Border>
+
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="24,16,24,0">
+                <StackPanel>
+                    <Grid Margin="0,0,0,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="180" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,12,0">
+                            <TextBlock Text="Название клиента" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6" />
+                            <TextBox x:Name="NameBox" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Text="База" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6" />
+                            <ComboBox x:Name="KindBox" IsEditable="False" SelectionChanged="KindBox_SelectionChanged" />
+                        </StackPanel>
+                    </Grid>
+
+                    <StackPanel x:Name="FilePanel" Margin="0,0,0,14">
+                        <TextBlock Text="Путь к файловой базе на сервере клиента (каталог с 1Cv8.1CD)" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6" />
+                        <TextBox x:Name="FilePathBox" />
+                    </StackPanel>
+
+                    <Grid x:Name="ServerPanel" Margin="0,0,0,14" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,12,0">
+                            <TextBlock Text="Сервер 1С (Srvr), например srv1c или srv1c:1541" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6" />
+                            <TextBox x:Name="ServerBox" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Text="Имя базы на сервере (Ref)" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6" />
+                            <TextBox x:Name="RefBox" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Margin="0,0,0,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,12,0">
+                            <TextBlock Text="Логин администратора 1С" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6" />
+                            <TextBox x:Name="LoginBox" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Text="Пароль 1С (хранится зашифрованным, DPAPI)" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6" />
+                            <PasswordBox x:Name="PasswordInput" />
+                        </StackPanel>
+                    </Grid>
+
+                    <TextBlock Text="Расширение, с которым работаем" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6" />
+                    <DockPanel Margin="0,0,0,14">
+                        <Button x:Name="LoadExtensionsButton" DockPanel.Dock="Right" Content="Загрузить из базы" Style="{StaticResource GhostButton}"
+                                Margin="10,0,0,0" Click="LoadExtensions_Click"
+                                ToolTip="Нужен подключённый агент: список берётся из базы через COM-коннектор" />
+                        <ComboBox x:Name="ExtensionBox" IsEditable="True" />
+                    </DockPanel>
+
+                    <TextBlock Text="Папка выгрузки конфигурации базы (метаданные для Cursor)" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6" />
+                    <DockPanel Margin="0,0,0,14">
+                        <Button DockPanel.Dock="Right" Content="Обзор" Style="{StaticResource GhostButton}" Margin="10,0,0,0" Click="BrowseDump_Click" />
+                        <TextBox x:Name="DumpFolderBox" />
+                    </DockPanel>
+
+                    <TextBlock Text="Локальная рабочая папка расширения" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6" />
+                    <DockPanel Margin="0,0,0,14">
+                        <Button DockPanel.Dock="Right" Content="Обзор" Style="{StaticResource GhostButton}" Margin="10,0,0,0" Click="BrowseExtension_Click" />
+                        <TextBox x:Name="ExtensionFolderBox" />
+                    </DockPanel>
+
+                    <TextBlock Text="Комментарий" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6" />
+                    <TextBox x:Name="CommentBox" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MinHeight="60" Margin="0,0,0,14" />
+                </StackPanel>
+            </ScrollViewer>
+
+            <Border Grid.Row="2" Style="{StaticResource DialogFooter}"
+                    CornerRadius="0,0,7,7"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0">
+                <WrapPanel HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,20,0">
+                    <Button Content="Сохранить" Style="{StaticResource PrimaryButton}" Click="Save_Click" />
+                    <Button Content="Отмена"    Style="{StaticResource GhostButton}"   Click="Cancel_Click" />
+                </WrapPanel>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

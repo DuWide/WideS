@@ -120,6 +120,7 @@ public partial class MainWindow : Window
         InitializeNowPlaying();
         InitializeTelegramPolling();
         AddLog("OK", "WideS запущен.");
+        InitializeBridge();
     }
 
     private void InitializeTelegramPolling()
@@ -434,6 +435,7 @@ public partial class MainWindow : Window
         "tasks" => "nav-tasks",
         "notes" => "nav-notes",
         "connections" => "nav-connections",
+        "bridge" => "nav-bridge",
         "messengers" => "nav-messengers",
         "music" => "music",
         "tiktok" => "nav-tiktok",
@@ -481,6 +483,7 @@ public partial class MainWindow : Window
             "notes"       => "notes",
             "connections" => "connections",
             "tasks"       => "tasks",
+            "bridge"      => "bridge",
             "messengers"  => "messengers",
             "music"       => "music",
             "tiktok"      => "tiktok",
@@ -607,6 +610,7 @@ public partial class MainWindow : Window
         _dockWindow?.Close();
         _trayIcon?.Dispose();
         DisposeWebApps();
+        ShutdownBridge();
         base.OnClosing(e);
     }
 
@@ -861,6 +865,7 @@ public partial class MainWindow : Window
                 case "connections": ShowConnections(); break;
                 case "projects": ShowProjects(); break;
                 case "tasks": ShowTasks(); break;
+                case "bridge": ShowBridge(); break;
                 case "messengers": ShowMessengers(); break;
                 case "music": ShowMusic(); break;
                 case "tiktok": ShowTikTok(); break;
@@ -890,6 +895,7 @@ public partial class MainWindow : Window
             "connections" => "Подключения",
             "projects" => "Проекты",
             "tasks" => "Задачи",
+            "bridge" => "1С-мост",
             "history" => "История",
             "manga" => "Манга",
             "settings" => "Настройки",

@@ -103,6 +103,9 @@ public sealed class AppSettingsData
 
     /// <summary>Положение главного окна (обычный прямоугольник в пикселях, монитор, развернуто ли).</summary>
     public string MainWindowPlacement { get; set; } = "";
+
+    /// <summary>Порт локального MCP-сервера 1С-моста для Cursor (http://localhost:порт/mcp).</summary>
+    public int BridgeMcpPort { get; set; } = 47821;
 }
 
 public sealed record SelectOption(string Label, string Value)

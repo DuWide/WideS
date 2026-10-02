@@ -9,7 +9,11 @@ namespace WideS.BridgeAgent.Services;
 public sealed class CloudflaredTunnel : IDisposable
 {
     private Process? _process;
+    private int _registered;
     public event Action<string>? Log;
+
+    /// <summary>Сколько соединений cloudflared зарегистрировал на краю Cloudflare (&gt;0 — туннель точно поднят).</summary>
+    public int RegisteredConnections => Volatile.Read(ref _registered);
 
     public static string AssetName => Environment.Is64BitOperatingSystem ? "cloudflared-windows-amd64.exe" : "cloudflared-windows-386.exe";
 
@@ -76,6 +80,11 @@ public sealed class CloudflaredTunnel : IDisposable
         {
             if (e.Data is null) return;
             if (CloudflaredOutput.TryGetTunnelHost(e.Data, out var host)) hostTcs.TrySetResult(host);
+            else if (CloudflaredOutput.IsRegisteredConnection(e.Data))
+            {
+                var n = Interlocked.Increment(ref _registered);
+                Log?.Invoke($"cloudflared: соединение с Cloudflare зарегистрировано ({n})");
+            }
             else if (e.Data.Contains(" ERR ", StringComparison.Ordinal) || e.Data.Contains("error", StringComparison.OrdinalIgnoreCase))
                 Log?.Invoke("cloudflared: " + Shorten(e.Data));
         };
@@ -93,31 +102,13 @@ public sealed class CloudflaredTunnel : IDisposable
         return await hostTcs.Task;
     }
 
-    /// <summary>Сквозная проверка: GET /status через публичный адрес с ключом.</summary>
-    public static async Task<string?> VerifyAsync(BridgeLink link, TimeSpan timeout, CancellationToken ct)
+    /// <summary>Сквозная проверка: GET /status через публичный адрес с ключом, повторы с нарастающей паузой.</summary>
+    public static async Task<string?> VerifyAsync(BridgeLink link, TimeSpan timeout, CancellationToken ct, Action<string>? progress = null)
     {
         using var http = TunnelHttp.Create(TimeSpan.FromSeconds(15));
-        await Task.Delay(3000, ct); // даём Cloudflare опубликовать DNS-запись
-        var deadline = DateTime.UtcNow + timeout;
-        string? lastError = null;
-        while (DateTime.UtcNow < deadline)
-        {
-            ct.ThrowIfCancellationRequested();
-            try
-            {
-                using var req = new HttpRequestMessage(HttpMethod.Get, link.BaseUrl + "/status");
-                req.Headers.Add(SessionKey.HeaderName, link.Key);
-                using var resp = await http.SendAsync(req, ct);
-                if (resp.IsSuccessStatusCode) return null;
-                lastError = $"HTTP {(int)resp.StatusCode}";
-            }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-            {
-                lastError = ex.InnerException?.Message ?? ex.Message;
-            }
-            await Task.Delay(2000, ct);
-        }
-        return lastError ?? "нет ответа";
+        await Task.Delay(2000, ct); // даём Cloudflare опубликовать DNS-запись
+        var error = await TunnelHttp.WaitForOkAsync(http, link.BaseUrl + "/status", link.Key, timeout, ct, progress);
+        return error is null ? null : $"{error}; DNS: {TunnelHttp.LastDiagnostics}";
     }
 
     private static int SafeExitCode(Process p) { try { return p.ExitCode; } catch { return -1; } }

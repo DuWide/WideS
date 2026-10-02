@@ -15,8 +15,9 @@ public sealed record BridgeResponse(int Status, string Body, string ContentType 
 }
 
 /// <summary>
-/// Минимальный HTTP/1.1-сервер на 127.0.0.1 (без http.sys: не нужны права администратора и URL ACL).
-/// Каждый запрос обязан нести заголовок <see cref="SessionKey.HeaderName"/> с ключом сессии, иначе 401.
+/// Минимальный HTTP/1.1-сервер только на петлевом адресе (без http.sys: не нужны права администратора и URL ACL).
+/// Если задан ключ сессии, каждый запрос обязан нести заголовок <see cref="SessionKey.HeaderName"/>, иначе 401
+/// (агент на сервере клиента). Без ключа — локальный MCP-сервер WideS.
 /// Одно соединение = один запрос (Connection: close).
 /// </summary>
 public sealed class MiniHttpServer : IAsyncDisposable
@@ -24,34 +25,57 @@ public sealed class MiniHttpServer : IAsyncDisposable
     private const int MaxHeaderBytes = 32 * 1024;
     private const int MaxBodyBytes = 4 * 1024 * 1024;
 
-    private readonly SessionKey _key;
+    private readonly SessionKey? _key;
     private readonly Func<BridgeRequest, CancellationToken, Task<BridgeResponse>> _handler;
-    private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+    private readonly int _requestedPort;
+    private readonly bool _alsoIPv6;
+    private readonly List<TcpListener> _listeners = [];
+    private readonly List<Task> _acceptLoops = [];
     private readonly CancellationTokenSource _cts = new();
-    private Task? _acceptLoop;
 
     public event Action<string>? Log;
 
-    public MiniHttpServer(SessionKey key, Func<BridgeRequest, CancellationToken, Task<BridgeResponse>> handler)
+    /// <param name="key">Ключ сессии; null — без проверки ключа.</param>
+    /// <param name="port">0 — случайный свободный порт.</param>
+    /// <param name="alsoIPv6Loopback">Слушать ещё и [::1] (клиенты, у которых localhost резолвится в IPv6).</param>
+    public MiniHttpServer(SessionKey? key, Func<BridgeRequest, CancellationToken, Task<BridgeResponse>> handler, int port = 0, bool alsoIPv6Loopback = false)
     {
         _key = key;
         _handler = handler;
+        _requestedPort = port;
+        _alsoIPv6 = alsoIPv6Loopback;
     }
 
-    public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
+    public int Port { get; private set; }
 
+    /// <summary>Запуск. Если порт занят — SocketException (AddressAlreadyInUse).</summary>
     public void Start()
     {
-        _listener.Start();
-        _acceptLoop = Task.Run(AcceptLoopAsync);
+        var v4 = new TcpListener(IPAddress.Loopback, _requestedPort);
+        if (OperatingSystem.IsWindows()) v4.ExclusiveAddressUse = true;
+        v4.Start();
+        _listeners.Add(v4);
+        Port = ((IPEndPoint)v4.LocalEndpoint).Port;
+        if (_alsoIPv6 && Socket.OSSupportsIPv6)
+        {
+            try
+            {
+                var v6 = new TcpListener(IPAddress.IPv6Loopback, Port);
+                if (OperatingSystem.IsWindows()) v6.ExclusiveAddressUse = true;
+                v6.Start();
+                _listeners.Add(v6);
+            }
+            catch (SocketException) { }
+        }
+        foreach (var l in _listeners) _acceptLoops.Add(Task.Run(() => AcceptLoopAsync(l)));
     }
 
-    private async Task AcceptLoopAsync()
+    private async Task AcceptLoopAsync(TcpListener listener)
     {
         while (!_cts.IsCancellationRequested)
         {
             TcpClient client;
-            try { client = await _listener.AcceptTcpClientAsync(_cts.Token); }
+            try { client = await listener.AcceptTcpClientAsync(_cts.Token); }
             catch { break; }
             _ = Task.Run(() => HandleClientAsync(client));
         }
@@ -70,7 +94,7 @@ public sealed class MiniHttpServer : IAsyncDisposable
             BridgeResponse response;
             if (request is null)
                 response = BridgeResponse.Json(400, "{\"ok\":false,\"error\":\"Некорректный HTTP-запрос\"}");
-            else if (!_key.Matches(request.Headers.GetValueOrDefault(SessionKey.HeaderName.ToLowerInvariant())))
+            else if (_key is not null && !_key.Matches(request.Headers.GetValueOrDefault(SessionKey.HeaderName.ToLowerInvariant())))
             {
                 Log?.Invoke($"Отклонён запрос без верного ключа: {request.Method} {request.Path}");
                 response = BridgeResponse.Json(401, "{\"ok\":false,\"error\":\"Неверный или отсутствующий ключ сессии\"}");
@@ -152,7 +176,7 @@ public sealed class MiniHttpServer : IAsyncDisposable
     {
         var body = Encoding.UTF8.GetBytes(response.Body);
         var head = $"HTTP/1.1 {response.Status} {Reason(response.Status)}\r\n" +
-                   $"Content-Type: {response.ContentType}\r\n" +
+                   (body.Length > 0 ? $"Content-Type: {response.ContentType}\r\n" : "") +
                    $"Content-Length: {body.Length}\r\n" +
                    "Cache-Control: no-store\r\nConnection: close\r\n\r\n";
         await stream.WriteAsync(Encoding.ASCII.GetBytes(head), ct);
@@ -162,15 +186,15 @@ public sealed class MiniHttpServer : IAsyncDisposable
 
     private static string Reason(int status) => status switch
     {
-        200 => "OK", 400 => "Bad Request", 401 => "Unauthorized", 404 => "Not Found",
+        200 => "OK", 202 => "Accepted", 400 => "Bad Request", 401 => "Unauthorized", 403 => "Forbidden", 404 => "Not Found",
         405 => "Method Not Allowed", 500 => "Internal Server Error", 502 => "Bad Gateway", _ => "Status"
     };
 
     public async ValueTask DisposeAsync()
     {
         _cts.Cancel();
-        try { _listener.Stop(); } catch { }
-        if (_acceptLoop is not null) { try { await _acceptLoop; } catch { } }
+        foreach (var l in _listeners) { try { l.Stop(); } catch { } }
+        foreach (var t in _acceptLoops) { try { await t; } catch { } }
         _cts.Dispose();
     }
 }
