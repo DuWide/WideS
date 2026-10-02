@@ -29,3 +29,6 @@ setup/WideS-Setup.zip
 # OS
 Thumbs.db
 Desktop.ini
+
+# 1С-мост: опубликованный агент
+Bridge/publish/

@@ -14,6 +14,8 @@
     <ApplicationIcon>Assets\WideS.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Version>1.7.1</Version>
+    <!-- Агент 1С-моста — отдельные проекты в Bridge\, в WideS не компилируем -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);Bridge\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>

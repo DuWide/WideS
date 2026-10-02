@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Портативный агент «1С-мост» для сервера клиента. Не входит в установщик WideS.
+       Публикация в один exe: Bridge\publish-agent.ps1 -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>WideS.BridgeAgent</AssemblyName>
+    <RootNamespace>WideS.BridgeAgent</RootNamespace>
+    <Product>WideS 1С-мост (агент)</Product>
+    <Version>0.1.0</Version>
+    <ApplicationIcon>..\..\Assets\WideS.ico</ApplicationIcon>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>embedded</DebugType>
+    <ComHelperProject>$(MSBuildThisFileDirectory)..\WideS.BridgeAgent.ComHelper\WideS.BridgeAgent.ComHelper.csproj</ComHelperProject>
+    <ComHelperBin>$(MSBuildThisFileDirectory)..\WideS.BridgeAgent.ComHelper\bin\Release\</ComHelperBin>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\WideS.BridgeAgent.Core\WideS.BridgeAgent.Core.csproj" />
+    <Resource Include="..\..\Assets\WideS.ico" Link="Assets\WideS.ico" />
+    <EmbeddedResource Include="$(ComHelperBin)x64\WideS.ComHelper.x64.exe" LogicalName="ComHelper.x64.exe" Visible="false" />
+    <EmbeddedResource Include="$(ComHelperBin)x86\WideS.ComHelper.x86.exe" LogicalName="ComHelper.x86.exe" Visible="false" />
+  </ItemGroup>
+
+  <!-- Собираем помощник COM в двух разрядностях до компиляции агента и встраиваем оба exe. -->
+  <Target Name="BuildComHelpers" BeforeTargets="BeforeBuild" Condition="'$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <_HelperRemove>RuntimeIdentifier;SelfContained;PublishSingleFile;PublishReadyToRun;PublishDir;_IsPublishing</_HelperRemove>
+    </PropertyGroup>
+    <MSBuild Projects="$(ComHelperProject)" Targets="Restore" Properties="Configuration=Release;MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" RemoveProperties="$(_HelperRemove)" />
+    <MSBuild Projects="$(ComHelperProject)" Targets="Build" Properties="Configuration=Release;PlatformTarget=x64" RemoveProperties="$(_HelperRemove)" />
+    <MSBuild Projects="$(ComHelperProject)" Targets="Build" Properties="Configuration=Release;PlatformTarget=x86" RemoveProperties="$(_HelperRemove)" />
+  </Target>
+</Project>
