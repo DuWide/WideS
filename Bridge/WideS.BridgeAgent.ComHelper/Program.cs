@@ -32,7 +32,7 @@ namespace WideS.BridgeAgent.ComHelper
                 if (command == "probe")
                     return Write(new Json().Bool("ok", true).Str("bitness", bitness).ToString());
 
-                if (command != "extensions")
+                if (command != "extensions" && command != "configinfo")
                     return Write(Fail("Неизвестная команда: " + command, bitness));
 
                 var connectionString = ReadStdin().Trim();
@@ -42,6 +42,17 @@ namespace WideS.BridgeAgent.ComHelper
                 dynamic c = connector;
                 connection = c.Connect(connectionString);
                 dynamic conn = connection;
+                if (command == "configinfo")
+                {
+                    dynamic md = conn.Metadata;
+                    var info = new Json().Bool("ok", true).Str("bitness", bitness)
+                        .Str("name", Try(() => (string)md.Name))
+                        .Str("synonym", Try(() => (string)md.Synonym))
+                        .Str("version", Try(() => (string)md.Version))
+                        .Str("vendor", Try(() => (string)md.Vendor));
+                    Release(md);
+                    return Write(info.ToString());
+                }
                 dynamic list = conn.ConfigurationExtensions.Get();
                 int count = list.Count();
                 var items = new List<string>();

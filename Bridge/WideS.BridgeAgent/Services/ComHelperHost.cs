@@ -73,5 +73,6 @@ public sealed class ComHelperHost : IDisposable
         lock (_running)
             foreach (var p in _running) { try { if (!p.HasExited) p.Kill(true); } catch { } }
         try { if (Directory.Exists(_dir)) Directory.Delete(_dir, true); } catch { }
+        try { if (Directory.Exists(BridgeApi.FilesDir)) Directory.Delete(BridgeApi.FilesDir, true); } catch { }
     }
 }

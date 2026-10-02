@@ -122,6 +122,7 @@ public class ExtensionLiveTests(ITestOutputHelper output)
             try { File.Delete(agentLog + ".run"); } catch { }
             try { cf?.Kill(true); } catch { }
             if (!agent!.WaitForExit(10000)) try { agent.Kill(true); } catch { }
+            try { Directory.Delete(root, true); } catch { }
         }
     }
 

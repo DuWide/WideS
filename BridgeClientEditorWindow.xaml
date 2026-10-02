@@ -92,11 +92,18 @@
                         <ComboBox x:Name="ExtensionBox" IsEditable="True" />
                     </DockPanel>
 
-                    <TextBlock Text="Папка выгрузки конфигурации базы (метаданные для Cursor)" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6" />
-                    <DockPanel Margin="0,0,0,14">
+                    <TextBlock Text="Метаданные основной конфигурации (для Cursor)" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6" />
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                        <RadioButton x:Name="SourceFolderRadio" GroupName="MetadataSource" Content="Моя выгрузка" Foreground="{StaticResource TextBrush}"
+                                     Margin="0,0,24,0" Checked="Source_Changed" ToolTip="Папка с выгрузкой конфигурации на этом компьютере" />
+                        <RadioButton x:Name="SourceDumpRadio" GroupName="MetadataSource" Content="Выгрузить из базы" Foreground="{StaticResource TextBrush}"
+                                     Checked="Source_Changed" ToolTip="Агент выгрузит основную конфигурацию на сервере клиента, WideS скачает её в кэш" />
+                    </StackPanel>
+                    <DockPanel x:Name="DumpFolderPanel" Margin="0,0,0,14">
                         <Button DockPanel.Dock="Right" Content="Обзор" Style="{StaticResource GhostButton}" Margin="10,0,0,0" Click="BrowseDump_Click" />
                         <TextBox x:Name="DumpFolderBox" />
                     </DockPanel>
+                    <TextBlock x:Name="DumpInfoText" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,14" Visibility="Collapsed" />
 
                     <TextBlock Text="Локальная рабочая папка расширения" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6" />
                     <DockPanel Margin="0,0,0,14">

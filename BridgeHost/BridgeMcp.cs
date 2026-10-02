@@ -21,6 +21,10 @@ public interface IBridgeContext
     Task<string> EnsureExtensionFolderAsync(Guid clientId);
     /// <summary>Изменилось состояние операций/очереди — обновить раздел.</summary>
     void ExtensionStateChanged();
+    /// <summary>Текст прогресса выгрузки конфигурации (null — завершено).</summary>
+    void DumpProgressChanged(string? text);
+    /// <summary>Запомнить в карточке клиента последнюю выгрузку конфигурации из базы.</summary>
+    Task SaveMetadataDumpAsync(Guid clientId, string folder, string config, string version, DateTime dumpedAt);
 }
 
 public static class BridgeMcpTools
@@ -44,8 +48,12 @@ public static class BridgeMcpTools
         ["extension"] = c.ExtensionName,
         ["extensionFolder"] = c.ExtensionFolder,
         ["extensionFolderExists"] = !string.IsNullOrWhiteSpace(c.ExtensionFolder) && Directory.Exists(c.ExtensionFolder),
-        ["configDumpFolder"] = c.ConfigDumpFolder,
-        ["configDumpFolderExists"] = !string.IsNullOrWhiteSpace(c.ConfigDumpFolder) && Directory.Exists(c.ConfigDumpFolder)
+        ["metadataSource"] = c.MetadataFromBase ? "base" : "folder",
+        ["metadataFolder"] = c.EffectiveMetadataFolder,
+        ["metadataFolderExists"] = !string.IsNullOrWhiteSpace(c.EffectiveMetadataFolder) && Directory.Exists(c.EffectiveMetadataFolder),
+        ["metadataConfig"] = c.MetadataFromBase && c.MetadataConfigName.Length > 0
+            ? new JsonObject { ["name"] = c.MetadataConfigName, ["version"] = c.MetadataConfigVersion, ["dumpedAt"] = c.MetadataDumpedAt?.ToString("s") }
+            : null
     };
 
     internal const string NotConnectedHint =
@@ -60,7 +68,7 @@ public sealed class BridgeStatusTool(IBridgeContext ctx, BridgeExtensionService 
     public string Description =>
         "Состояние 1С-моста WideS: активный клиент, база 1С, привязанное расширение, подключён ли агент на сервере клиента " +
         "(версии платформ, COM-коннектор), локальная папка расширения (её правите и отправляете push_extension), " +
-        "папка выгрузки конфигурации базы (метаданные основной конфигурации читайте оттуда, она только для чтения), резервные копии, отложенные операции, результат последней операции.";
+        "metadataFolder — папка с метаданными основной конфигурации (только чтение; если её нет — dump_base_config), резервные копии, отложенные операции, результат последней операции.";
     public JsonObject InputSchema => DelegateMcpTool.NoArgs();
 
     public async Task<McpToolResult> CallAsync(JsonElement arguments, CancellationToken ct)
@@ -78,11 +86,13 @@ public sealed class BridgeStatusTool(IBridgeContext ctx, BridgeExtensionService 
         }
         var local = await svc.LocalStateAsync();
         result["extensionWork"] = local;
-        result["configDump"] = string.IsNullOrWhiteSpace(s.Client.ConfigDumpFolder)
-            ? "Папка выгрузки конфигурации базы не указана (карточка клиента в WideS)."
-            : Directory.Exists(s.Client.ConfigDumpFolder)
-                ? $"Метаданные основной конфигурации читайте из {s.Client.ConfigDumpFolder} (только чтение)."
-                : $"Папка выгрузки конфигурации не найдена: {s.Client.ConfigDumpFolder}";
+        var md = s.Client.EffectiveMetadataFolder;
+        result["metadataFolder"] = string.IsNullOrWhiteSpace(md) || !Directory.Exists(md) ? null : md;
+        result["metadata"] = !string.IsNullOrWhiteSpace(md) && Directory.Exists(md)
+            ? $"Метаданные основной конфигурации читайте из {md} (только чтение)."
+            : s.Client.MetadataFromBase
+                ? "Выгрузки конфигурации из базы ещё нет — вызовите dump_base_config."
+                : "Папка «Моя выгрузка» не указана или не найдена (карточка клиента в WideS); можно выбрать «Выгрузить из базы».";
         result["lastOperation"] = svc.LastOperation?.DeepClone();
         result["workflow"] = "pull_extension → правка файлов в extensionFolder → push_extension (резервная копия, загрузка, применение) → при необходимости rollback_extension.";
         if (s.Link is null)

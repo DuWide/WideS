@@ -9,9 +9,10 @@ public sealed record BridgeRequest(string Method, string Path, IReadOnlyDictiona
     public string BodyText => Encoding.UTF8.GetString(Body);
 }
 
-public sealed record BridgeResponse(int Status, string Body, string ContentType = "application/json; charset=utf-8")
+public sealed record BridgeResponse(int Status, string Body, string ContentType = "application/json; charset=utf-8", byte[]? BodyBytes = null)
 {
     public static BridgeResponse Json(int status, string json) => new(status, json);
+    public static BridgeResponse Binary(byte[] bytes) => new(200, "", "application/octet-stream", bytes);
 }
 
 /// <summary>
@@ -174,7 +175,7 @@ public sealed class MiniHttpServer : IAsyncDisposable
 
     private static async Task WriteResponseAsync(Stream stream, BridgeResponse response, CancellationToken ct)
     {
-        var body = Encoding.UTF8.GetBytes(response.Body);
+        var body = response.BodyBytes ?? Encoding.UTF8.GetBytes(response.Body);
         var head = $"HTTP/1.1 {response.Status} {Reason(response.Status)}\r\n" +
                    (body.Length > 0 ? $"Content-Type: {response.ContentType}\r\n" : "") +
                    $"Content-Length: {body.Length}\r\n" +

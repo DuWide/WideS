@@ -21,8 +21,9 @@ public sealed class DesignerBatch(OneCPlatform platform)
     private static readonly TimeSpan RunTimeout = TimeSpan.FromMinutes(20);
     private string Exe => Path.Combine(platform.BinPath, "1cv8.exe");
 
-    public async Task<DesignerResult> RunAsync(BaseConnectionRequest conn, string command, CancellationToken ct)
+    public async Task<DesignerResult> RunAsync(BaseConnectionRequest conn, string command, CancellationToken ct, TimeSpan? timeout = null)
     {
+        var limit = timeout ?? RunTimeout;
         var dir = Path.Combine(Path.GetTempPath(), "WideS.Designer." + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         var log = Path.Combine(dir, "out.log");
@@ -33,12 +34,14 @@ public sealed class DesignerBatch(OneCPlatform platform)
             using var p = Process.Start(new ProcessStartInfo(Exe, args) { UseShellExecute = false, CreateNoWindow = true })
                           ?? throw new InvalidOperationException("Не удалось запустить конфигуратор.");
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(RunTimeout);
+            cts.CancelAfter(limit);
             try { await p.WaitForExitAsync(cts.Token); }
             catch (OperationCanceledException)
             {
                 try { p.Kill(true); } catch { }
-                return new DesignerResult(false, false, -1, $"Конфигуратор не завершился за {RunTimeout.TotalMinutes:0} мин и был остановлен.", sw.Elapsed.TotalSeconds);
+                return new DesignerResult(false, false, -1, ct.IsCancellationRequested
+                    ? "Операция отменена, конфигуратор остановлен."
+                    : $"Конфигуратор не завершился за {limit.TotalMinutes:0} мин и был остановлен.", sw.Elapsed.TotalSeconds);
             }
             var text = ReadLog(log);
             var ok = p.ExitCode == 0;
@@ -102,6 +105,57 @@ public sealed class DesignerBatch(OneCPlatform platform)
                 ["zipBase64"] = Convert.ToBase64String(await File.ReadAllBytesAsync(zipPath, ct)),
                 ["files"] = Directory.GetFiles(dumpDir, "*", SearchOption.AllDirectories).Length,
                 ["seconds"] = r.Seconds
+            };
+        }
+        finally { Cleanup(temp); Gate.Release(); }
+    }
+
+    /// <summary>
+    /// Выгрузка ОСНОВНОЙ конфигурации (без расширений) в файлы и упаковка в zip в папке filesDir.
+    /// Файл потом забирают кусками через /files/chunk. Прогресс — число уже выгруженных файлов.
+    /// </summary>
+    public async Task<JsonObject> DumpConfigAsync(BaseConnectionRequest conn, string filesDir, CancellationToken ct, Action<string> progress)
+    {
+        progress("ждёт очереди конфигуратора…");
+        await Gate.WaitAsync(ct);
+        var temp = NewTemp();
+        try
+        {
+            var dir = Path.Combine(temp, "cfg");
+            Directory.CreateDirectory(dir);
+            var sw = Stopwatch.StartNew();
+            using var watchCts = new CancellationTokenSource();
+            var watch = Task.Run(async () =>
+            {
+                while (!watchCts.IsCancellationRequested)
+                {
+                    try { await Task.Delay(3000, watchCts.Token); } catch (OperationCanceledException) { break; }
+                    var n = 0;
+                    try { n = Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Count(); } catch { }
+                    progress($"выгрузка конфигурации: {n} файлов, {sw.Elapsed.TotalSeconds:0} с");
+                }
+            });
+            var r = await RunAsync(conn, $"/DumpConfigToFiles {DesignerArgs.Quote(dir)} -Format Hierarchical", ct, TimeSpan.FromHours(4));
+            watchCts.Cancel();
+            await watch;
+            if (!r.Ok) return Result(r, "dump");
+            ct.ThrowIfCancellationRequested();
+            var all = new DirectoryInfo(dir).GetFiles("*", SearchOption.AllDirectories);
+            long raw = all.Sum(f => f.Length);
+            progress($"упаковка {all.Length} файлов ({raw / 1048576} МБ)…");
+            var zsw = Stopwatch.StartNew();
+            Directory.CreateDirectory(filesDir);
+            var id = Guid.NewGuid().ToString("N");
+            var zip = Path.Combine(filesDir, id + ".zip");
+            ZipFile.CreateFromDirectory(dir, zip, CompressionLevel.Optimal, false);
+            return new JsonObject
+            {
+                ["ok"] = true,
+                ["fileId"] = id,
+                ["size"] = new FileInfo(zip).Length,
+                ["files"] = all.Length,
+                ["rawBytes"] = raw,
+                ["timings"] = new JsonObject { ["dump"] = r.Seconds, ["zip"] = Math.Round(zsw.Elapsed.TotalSeconds, 1) }
             };
         }
         finally { Cleanup(temp); Gate.Release(); }
@@ -220,24 +274,44 @@ public sealed class DesignerBatch(OneCPlatform platform)
 /// <summary>Фоновые задания агента: долгие операции не держат HTTP-запрос (лимит Cloudflare ~100 с).</summary>
 public sealed class JobRunner
 {
-    private sealed class Job { public Task<JsonObject> Task = null!; public DateTime StartedAt = DateTime.UtcNow; }
+    private sealed class Job
+    {
+        public Task<JsonObject> Task = null!;
+        public DateTime StartedAt = DateTime.UtcNow;
+        public readonly CancellationTokenSource Cts = new();
+        public volatile string? Progress;
+    }
     private readonly Dictionary<string, Job> _jobs = [];
     private readonly object _gate = new();
 
-    public string Start(Func<CancellationToken, Task<JsonObject>> work)
+    public string Start(Func<CancellationToken, Task<JsonObject>> work) => Start((ct, _) => work(ct));
+
+    /// <summary>Задание с текстом прогресса и возможностью отмены (/jobs/cancel).</summary>
+    public string Start(Func<CancellationToken, Action<string>, Task<JsonObject>> work)
     {
         var id = Guid.NewGuid().ToString("N");
-        var task = Task.Run(async () =>
-        {
-            try { return await work(CancellationToken.None); }
-            catch (Exception ex) { return new JsonObject { ["ok"] = false, ["error"] = ex.Message }; }
-        });
+        var job = new Job();
         lock (_gate)
         {
-            foreach (var old in _jobs.Where(j => j.Value.StartedAt < DateTime.UtcNow.AddHours(-2)).Select(j => j.Key).ToList()) _jobs.Remove(old);
-            _jobs[id] = new Job { Task = task };
+            foreach (var old in _jobs.Where(j => j.Value.StartedAt < DateTime.UtcNow.AddHours(-6)).Select(j => j.Key).ToList()) _jobs.Remove(old);
+            _jobs[id] = job;
         }
+        job.Task = Task.Run(async () =>
+        {
+            try { return await work(job.Cts.Token, p => job.Progress = p); }
+            catch (OperationCanceledException) { return new JsonObject { ["ok"] = false, ["cancelled"] = true, ["error"] = "Операция отменена." }; }
+            catch (Exception ex) { return new JsonObject { ["ok"] = false, ["error"] = ex.Message }; }
+        });
         return id;
+    }
+
+    public bool Cancel(string id)
+    {
+        Job? job;
+        lock (_gate) _jobs.TryGetValue(id, out job);
+        if (job is null) return false;
+        job.Cts.Cancel();
+        return true;
     }
 
     public JsonObject Result(string id)
@@ -246,7 +320,7 @@ public sealed class JobRunner
         lock (_gate) _jobs.TryGetValue(id, out job);
         if (job is null) return new JsonObject { ["ok"] = false, ["done"] = false, ["error"] = "Задание не найдено (агент перезапускался?)." };
         if (!job.Task.IsCompleted)
-            return new JsonObject { ["ok"] = true, ["done"] = false, ["progress"] = $"выполняется {(DateTime.UtcNow - job.StartedAt).TotalSeconds:0} с" };
+            return new JsonObject { ["ok"] = true, ["done"] = false, ["progress"] = job.Progress ?? $"выполняется {(DateTime.UtcNow - job.StartedAt).TotalSeconds:0} с" };
         lock (_gate) _jobs.Remove(id);
         return new JsonObject { ["ok"] = true, ["done"] = true, ["result"] = job.Task.Result };
     }

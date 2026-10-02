@@ -24,6 +24,12 @@ public partial class BridgeClientEditorWindow : Window
         PasswordInput.Password = SecretService.Unprotect(Client.EncryptedPassword);
         ExtensionBox.Text = Client.ExtensionName;
         DumpFolderBox.Text = Client.ConfigDumpFolder;
+        DumpInfoText.Text = (string.IsNullOrWhiteSpace(Client.MetadataDumpFolder)
+                ? "Ещё не выгружалась. "
+                : $"Последняя выгрузка: {Client.MetadataConfigName} {Client.MetadataConfigVersion}, {Client.MetadataDumpedAt:dd.MM.yyyy HH:mm}\n{Client.MetadataDumpFolder}\n") +
+            $"Выгрузка хранится в {BridgeExtensionService.ConfigCacheRoot}\\<клиент>\\<конфигурация>_<версия>; та же версия повторно не скачивается. " +
+            "Запуск — кнопкой «Выгрузить конфигурацию» / «Обновить выгрузку» у клиента в разделе «1С-мост» или из Cursor (dump_base_config).";
+        if (Client.MetadataFromBase) SourceDumpRadio.IsChecked = true; else SourceFolderRadio.IsChecked = true;
         ExtensionFolderBox.Text = Client.ExtensionFolder;
         CommentBox.Text = Client.Comment;
         if (_loadExtensions is null)
@@ -31,6 +37,14 @@ public partial class BridgeClientEditorWindow : Window
             LoadExtensionsButton.IsEnabled = false;
             LoadExtensionsButton.ToolTip = "Агент не подключён: запустите агента на сервере клиента и нажмите «Подключиться»";
         }
+    }
+
+    private void Source_Changed(object sender, RoutedEventArgs e)
+    {
+        if (DumpFolderPanel is null || DumpInfoText is null) return;
+        var fromBase = SourceDumpRadio.IsChecked == true;
+        DumpFolderPanel.Visibility = fromBase ? Visibility.Collapsed : Visibility.Visible;
+        DumpInfoText.Visibility = fromBase ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private bool IsServer => (KindBox.SelectedItem as SelectOption)?.Value == "Server";
@@ -53,6 +67,7 @@ public partial class BridgeClientEditorWindow : Window
         target.EncryptedPassword = SecretService.Protect(PasswordInput.Password);
         target.ExtensionName = ExtensionBox.Text.Trim();
         target.ConfigDumpFolder = DumpFolderBox.Text.Trim();
+        target.MetadataSource = SourceDumpRadio.IsChecked == true ? "Dump" : "Folder";
         target.ExtensionFolder = ExtensionFolderBox.Text.Trim();
         target.Comment = CommentBox.Text.Trim();
     }

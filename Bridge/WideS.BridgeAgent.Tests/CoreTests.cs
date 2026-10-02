@@ -186,3 +186,14 @@ public class DesignerAndOpsTests
         File.Delete(path);
     }
 }
+
+public class ConfigDumpTests
+{
+    [Fact]
+    public void CacheFolder_IsSafeAndStable()
+    {
+        var f = WideS.BridgeAgent.Core.ConfigDump.CacheFolder("C:\\c", "Клиент: Тест", "УправлениеТорговлей", "11.5.20.1");
+        Xunit.Assert.EndsWith(System.IO.Path.Combine("Клиент__Тест", "УправлениеТорговлей_11.5.20.1"), f);
+        Xunit.Assert.EndsWith("_без_версии", WideS.BridgeAgent.Core.ConfigDump.CacheFolder("C:\\c", "a", "b", ""));
+    }
+}

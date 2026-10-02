@@ -30,11 +30,65 @@ public sealed class AgentApiClient(HttpClient http, string baseUrl, string key)
         throw new InvalidOperationException($"агент ответил HTTP {(int)resp.StatusCode}: {(text.Length > 200 ? text[..200] : text)}");
     }
 
+    /// <summary>Двоичный ответ (кусок файла). Ошибки агента приходят JSON-ом — превращаем в исключение.</summary>
+    public async Task<byte[]> GetBytesAsync(string path, JsonNode body, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, baseUrl.TrimEnd('/') + path);
+        req.Headers.Add(SessionKey.HeaderName, key);
+        req.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
+        using var resp = await http.SendAsync(req, ct);
+        var bytes = await resp.Content.ReadAsByteArrayAsync(ct);
+        if (resp.IsSuccessStatusCode && resp.Content.Headers.ContentType?.MediaType == "application/octet-stream") return bytes;
+        var text = Encoding.UTF8.GetString(bytes);
+        string? error = null;
+        try { error = JsonNode.Parse(text)?["error"]?.GetValue<string>(); } catch (JsonException) { }
+        throw new InvalidOperationException(error ?? $"агент ответил HTTP {(int)resp.StatusCode}");
+    }
+
+    /// <summary>Скачать файл агента кусками (повтор куска до 4 раз), прогресс — (скачано, всего).</summary>
+    public async Task DownloadFileAsync(string fileId, long size, string destination, CancellationToken ct, Action<long, long>? progress = null, int chunk = 8 * 1024 * 1024)
+    {
+        await using var fs = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None);
+        long offset = 0;
+        while (offset < size)
+        {
+            byte[]? data = null;
+            for (var attempt = 1; data is null; attempt++)
+            {
+                try { data = await GetBytesAsync("/files/chunk", new JsonObject { ["fileId"] = fileId, ["offset"] = offset, ["length"] = chunk }, ct); }
+                catch (Exception) when (attempt < 4 && !ct.IsCancellationRequested) { await Task.Delay(1000 * attempt, ct); }
+            }
+            if (data.Length == 0) throw new InvalidOperationException("агент вернул пустой кусок файла");
+            await fs.WriteAsync(data, ct);
+            offset += data.Length;
+            progress?.Invoke(offset, size);
+        }
+    }
+
     public async Task<JsonObject> RunJobAsync(string path, JsonNode body, TimeSpan timeout, CancellationToken ct, Action<string>? progress = null)
     {
         var start = await SendAsync(HttpMethod.Post, path, body, ct);
         var jobId = start["jobId"]?.GetValue<string>();
         if (jobId is null) return start; // ошибка до запуска задания
+        try
+        {
+            return await PollJobAsync(jobId, timeout, ct, progress);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // Отмена на стороне WideS — останавливаем задание у агента (конфигуратор будет завершён).
+            try
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                await SendAsync(HttpMethod.Post, "/jobs/cancel", new JsonObject { ["jobId"] = jobId }, cts.Token);
+            }
+            catch { }
+            throw;
+        }
+    }
+
+    private async Task<JsonObject> PollJobAsync(string jobId, TimeSpan timeout, CancellationToken ct, Action<string>? progress)
+    {
         var deadline = DateTime.UtcNow + timeout;
         var delay = 500;
         var failures = 0;

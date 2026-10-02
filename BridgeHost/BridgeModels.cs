@@ -18,6 +18,17 @@ public sealed class BridgeClientItem
     /// <summary>Локальная рабочая папка расширения (исходники, которые правит Cursor).</summary>
     public string ExtensionFolder { get; set; } = "";
     public string Comment { get; set; } = "";
+    /// <summary>Источник метаданных основной конфигурации: "Folder" — своя выгрузка (ConfigDumpFolder), "Dump" — выгрузка из базы через агента.</summary>
+    public string MetadataSource { get; set; } = "Folder";
+    /// <summary>Последняя выгрузка из базы (кэш WideS) и что в ней.</summary>
+    public string MetadataDumpFolder { get; set; } = "";
+    public string MetadataConfigName { get; set; } = "";
+    public string MetadataConfigVersion { get; set; } = "";
+    public DateTime? MetadataDumpedAt { get; set; }
+
+    public bool MetadataFromBase => string.Equals(MetadataSource, "Dump", StringComparison.OrdinalIgnoreCase);
+    /// <summary>Папка, из которой Cursor читает метаданные основной конфигурации.</summary>
+    public string EffectiveMetadataFolder => MetadataFromBase ? MetadataDumpFolder : ConfigDumpFolder;
     public DateTime CreatedAt { get; set; } = DateTime.Now;
 
     public bool IsServerBase => string.Equals(BaseKind, "Server", StringComparison.OrdinalIgnoreCase);

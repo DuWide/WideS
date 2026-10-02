@@ -45,16 +45,106 @@ public sealed class BridgeExtensionService(IBridgeContext ctx)
         if (string.IsNullOrWhiteSpace(folder))
             folder = ensureFolder ? await ctx.EnsureExtensionFolderAsync(c.Id) : DefaultExtensionFolder(c);
         var api = s.Link is null ? new AgentApiClient(Http, "http://127.0.0.1:9", "-") : AgentApiClient.ForLink(Http, s.Link);
-        var conn = new BaseConnectionRequest
-        {
-            File = c.IsServerBase ? null : c.FilePath,
-            Server = c.IsServerBase ? c.Server : null,
-            Ref = c.IsServerBase ? c.BaseRef : null,
-            User = c.Login,
-            Password = SecretService.Unprotect(c.EncryptedPassword)
-        };
-        var ops = new ExtensionOps(api, conn, c.ExtensionName, folder, AppPaths.BridgeClientStateDirectory(c.Id));
+        var ops = new ExtensionOps(api, Connection(c), c.ExtensionName, folder, AppPaths.BridgeClientStateDirectory(c.Id));
         return (new Prepared(c, s.Link, ops, folder), null);
+    }
+
+    private static BaseConnectionRequest Connection(BridgeClientItem c) => new()
+    {
+        File = c.IsServerBase ? null : c.FilePath,
+        Server = c.IsServerBase ? c.Server : null,
+        Ref = c.IsServerBase ? c.BaseRef : null,
+        User = c.Login,
+        Password = SecretService.Unprotect(c.EncryptedPassword)
+    };
+
+    // ---------- выгрузка основной конфигурации (метаданные для Cursor) ----------
+
+    public static string ConfigCacheRoot => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "WideS-1C", "_configs");
+
+    private CancellationTokenSource? _dumpCts;
+    public string? DumpProgress { get; private set; }
+    public bool IsDumping => _dumpCts is not null;
+    public void CancelDump() => _dumpCts?.Cancel();
+
+    private void SetDumpProgress(string? text)
+    {
+        DumpProgress = text;
+        ctx.DumpProgressChanged(text);
+    }
+
+    /// <summary>
+    /// Метаданные основной конфигурации по выбору в карточке клиента: «Моя выгрузка» — просто папка;
+    /// «Выгрузить из базы» — имя/версия через COM, кэш той же версии переиспользуется, иначе выгрузка через агента.
+    /// </summary>
+    public async Task<JsonObject> DumpBaseConfigAsync(bool force)
+    {
+        var s = await ctx.GetSnapshotAsync();
+        var c = s.Client;
+        if (c is null) return new JsonObject { ["ok"] = false, ["error"] = "В WideS не выбран клиент (раздел «1С-мост»)." };
+        if (!c.MetadataFromBase)
+        {
+            var exists = !string.IsNullOrWhiteSpace(c.ConfigDumpFolder) && Directory.Exists(c.ConfigDumpFolder);
+            return new JsonObject
+            {
+                ["ok"] = exists,
+                ["source"] = "folder",
+                ["folder"] = c.ConfigDumpFolder,
+                [exists ? "message" : "error"] = exists
+                    ? "Источник метаданных — «Моя выгрузка»: читайте эту папку, выгружать не нужно."
+                    : "Источник метаданных — «Моя выгрузка», но папка не указана или не найдена. Укажите её в карточке клиента или выберите «Выгрузить из базы»."
+            };
+        }
+        if (s.Link is null)
+        {
+            var cached = !string.IsNullOrWhiteSpace(c.MetadataDumpFolder) && ConfigDump.ReadMarker(c.MetadataDumpFolder) is not null;
+            return cached
+                ? new JsonObject
+                {
+                    ["ok"] = true, ["source"] = "base", ["reused"] = true, ["folder"] = c.MetadataDumpFolder,
+                    ["config"] = c.MetadataConfigName, ["version"] = c.MetadataConfigVersion, ["dumpedAt"] = c.MetadataDumpedAt?.ToString("s"),
+                    ["warning"] = "Агент не подключён — отдаю последнюю выгрузку, версия в базе не проверена."
+                }
+                : new JsonObject { ["ok"] = false, ["error"] = BridgeMcpTools.NotConnectedHint };
+        }
+        if (_dumpCts is not null) return new JsonObject { ["ok"] = false, ["error"] = "Выгрузка конфигурации уже идёт: " + DumpProgress };
+
+        var cts = _dumpCts = new CancellationTokenSource();
+        var started = DateTime.Now;
+        ctx.ExtensionStateChanged();
+        JsonObject r;
+        try
+        {
+            SetDumpProgress("начинаю…");
+            ctx.Log("OK", $"Выгрузка конфигурации базы: {c.Name}{(force ? " (обновить)" : "")}…");
+            r = await ConfigDump.DumpAsync(AgentApiClient.ForLink(Http, s.Link), Connection(c), ConfigCacheRoot, c.Name, force, cts.Token, SetDumpProgress);
+            if (r["ok"]?.GetValue<bool>() == true)
+                await ctx.SaveMetadataDumpAsync(c.Id, r["folder"]!.GetValue<string>(), r["config"]?.GetValue<string>() ?? "", r["version"]?.GetValue<string>() ?? "",
+                    DateTime.TryParse(r["dumpedAt"]?.GetValue<string>(), out var at) ? at : DateTime.Now);
+        }
+        catch (OperationCanceledException) { r = new JsonObject { ["ok"] = false, ["cancelled"] = true, ["error"] = "Выгрузка отменена." }; }
+        catch (Exception ex) { r = new JsonObject { ["ok"] = false, ["error"] = ex.Message }; }
+        finally
+        {
+            _dumpCts = null;
+            cts.Dispose();
+            SetDumpProgress(null);
+        }
+        r["source"] = "base";
+        var ok = r["ok"]?.GetValue<bool>() == true;
+        ctx.Log(ok ? "OK" : "ERR", ok
+            ? $"Конфигурация {r["config"]} {r["version"]}: {(r["reused"]?.GetValue<bool>() == true ? "взята из кэша" : $"выгружена за {(DateTime.Now - started).TotalSeconds:0} с")} → {r["folder"]}"
+            : "Выгрузка конфигурации: " + r["error"]);
+        LastOperation = new JsonObject
+        {
+            ["operation"] = "dump_base_config",
+            ["at"] = started.ToString("s"),
+            ["seconds"] = Math.Round((DateTime.Now - started).TotalSeconds, 1),
+            ["result"] = Compact(r)
+        };
+        ctx.ExtensionStateChanged();
+        return r;
     }
 
     /// <summary>Операция выполняется до конца, даже если Cursor перестал ждать (результат — в журнале и в bridge_status).</summary>
@@ -321,6 +411,12 @@ public static class BridgeExtensionTools
             "Откатить привязанное расширение из резервной копии .cfe (по умолчанию — последней, см. list_backups) и применить. После отката локальная папка обновляется из базы, если в ней не было неотправленных правок.",
             Schema(("backup", "string", "Имя резервной копии из list_backups (необязательно)")),
             (a, ct) => Wait(svc.RollbackAsync(a.ValueKind == JsonValueKind.Object && a.TryGetProperty("backup", out var b) && b.ValueKind == JsonValueKind.String ? b.GetString() : null), ct)),
+        new DelegateMcpTool("dump_base_config",
+            "Подготовить метаданные ОСНОВНОЙ конфигурации базы клиента (XML-выгрузка конфигуратора) и вернуть путь к папке (поле folder). " +
+            "Учитывает выбор в карточке клиента: «Моя выгрузка» — сразу возвращает указанную папку; «Выгрузить из базы» — читает имя и версию конфигурации, " +
+            "при наличии кэша той же версии возвращает его, иначе агент выгружает конфигурацию на сервере клиента и WideS скачивает её (может занять минуты). force=true — выгрузить заново.",
+            Schema(("force", "boolean", "Выгрузить заново, даже если есть кэш той же версии")),
+            (a, ct) => Wait(svc.DumpBaseConfigAsync(a.ValueKind == JsonValueKind.Object && a.TryGetProperty("force", out var f) && f.ValueKind == JsonValueKind.True), ct)),
         new DelegateMcpTool("list_backups",
             "Резервные копии привязанного расширения (.cfe), которые WideS делает перед каждой загрузкой. Хранятся на этом компьютере, последние 10.",
             DelegateMcpTool.NoArgs(),

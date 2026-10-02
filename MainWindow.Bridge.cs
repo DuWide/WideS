@@ -35,6 +35,7 @@ public partial class MainWindow : IBridgeContext
     private BridgeExtensionService? _bridgeExtSvc;
     private BridgeExtensionService BridgeExt => _bridgeExtSvc ??= new BridgeExtensionService(this);
     private readonly DispatcherTimer _bridgeDeferredTimer = new() { Interval = TimeSpan.FromMinutes(1) };
+    private TextBlock? _bridgeDumpProgressText;
     private WpfTextBox? _bridgeLogBox;
 
     private void InitializeBridge()
@@ -129,6 +130,41 @@ public partial class MainWindow : IBridgeContext
         if (_currentViewKey == "bridge") ShowBridge();
     });
 
+    void IBridgeContext.DumpProgressChanged(string? text) => Dispatcher.BeginInvoke(() =>
+    {
+        if (text is not null && _bridgeDumpProgressText is not null) _bridgeDumpProgressText.Text = "Выгрузка конфигурации: " + text;
+        else if (_currentViewKey == "bridge") ShowBridge();
+    });
+
+    Task IBridgeContext.SaveMetadataDumpAsync(Guid clientId, string folder, string config, string version, DateTime dumpedAt) => Dispatcher.InvokeAsync(() =>
+    {
+        var c = _bridge.Clients.FirstOrDefault(x => x.Id == clientId);
+        if (c is null) return;
+        c.MetadataDumpFolder = folder;
+        c.MetadataConfigName = config;
+        c.MetadataConfigVersion = version;
+        c.MetadataDumpedAt = dumpedAt;
+        SaveBridge();
+    }).Task;
+
+    private async Task BridgeDumpFromUiAsync(bool force)
+    {
+        var r = await BridgeExt.DumpBaseConfigAsync(force);
+        if (r["cancelled"]?.GetValue<bool>() == true) return;
+        WpfMessageBox.Show(this, r["ok"]?.GetValue<bool>() == true
+                ? $"Конфигурация {r["config"]} {r["version"]}: " +
+                  (r["reused"]?.GetValue<bool>() == true ? $"выгрузка этой версии уже есть ({r["dumpedAt"]}), повторно не скачивал." : $"выгружена ({r["files"]} файлов, {r["timings"]?["total"]} с).") +
+                  $"\n\nПапка: {r["folder"]}"
+                : "Не удалось выгрузить конфигурацию: " + r["error"],
+            "WideS");
+    }
+
+    private static string MetadataLine(BridgeClientItem c) => c.MetadataFromBase
+        ? (string.IsNullOrWhiteSpace(c.MetadataDumpFolder)
+            ? "Метаданные: из базы — ещё не выгружались"
+            : $"Метаданные: из базы — {c.MetadataConfigName} {c.MetadataConfigVersion}, выгружено {c.MetadataDumpedAt:dd.MM.yyyy HH:mm}")
+        : $"Метаданные: моя выгрузка — {(string.IsNullOrWhiteSpace(c.ConfigDumpFolder) ? "папка не указана" : c.ConfigDumpFolder)}";
+
     // ---------- Cursor ----------
 
     private void ConnectCursor()
@@ -191,11 +227,23 @@ public partial class MainWindow : IBridgeContext
 
     private Border? BridgeDeferredCard()
     {
+        _bridgeDumpProgressText = null;
         var items = BridgeExt.Queue.Load().OrderByDescending(i => i.CreatedAt).Take(10).ToList();
-        if (items.Count == 0 && BridgeExt.BusyWith is null) return null;
+        if (items.Count == 0 && BridgeExt.BusyWith is null && !BridgeExt.IsDumping) return null;
         var card = BridgePanel();
         var stack = new StackPanel();
-        stack.Children.Add(Text("Операции с расширением", 14, (WpfBrush)FindResource("TextBrush"), new Thickness(0, 0, 0, 8), FontWeights.SemiBold));
+        stack.Children.Add(Text("Операции", 14, (WpfBrush)FindResource("TextBrush"), new Thickness(0, 0, 0, 8), FontWeights.SemiBold));
+        if (BridgeExt.IsDumping)
+        {
+            var line = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+            var cancel = CompactActionButton("Отмена", () => { BridgeExt.CancelDump(); BridgeLog("WARN", "Выгрузка конфигурации: отмена…"); });
+            DockPanel.SetDock(cancel, Dock.Right);
+            line.Children.Add(cancel);
+            _bridgeDumpProgressText = Text("Выгрузка конфигурации: " + (BridgeExt.DumpProgress ?? "…"), 12, (WpfBrush)FindResource("TextBrush"), new Thickness(0, 0, 8, 0));
+            _bridgeDumpProgressText.TextWrapping = TextWrapping.Wrap;
+            line.Children.Add(_bridgeDumpProgressText);
+            stack.Children.Add(line);
+        }
         if (BridgeExt.BusyWith is not null) stack.Children.Add(Muted("Выполняется: " + BridgeExt.BusyWith));
         foreach (var i in items)
         {
@@ -547,6 +595,14 @@ public partial class MainWindow : IBridgeContext
             Margin = new Thickness(0, 2, 0, 0),
             TextTrimming = TextTrimming.CharacterEllipsis
         });
+        left.Children.Add(new TextBlock
+        {
+            Text = MetadataLine(client),
+            FontSize = 11,
+            Foreground = (WpfBrush)FindResource("SubtleBrush"),
+            Margin = new Thickness(0, 2, 0, 0),
+            TextTrimming = TextTrimming.CharacterEllipsis
+        });
         Grid.SetColumn(left, 1);
         grid.Children.Add(left);
 
@@ -563,6 +619,13 @@ public partial class MainWindow : IBridgeContext
         }
         if (isConnected)
             actions.Children.Add(CompactActionButton("Расширения", () => _ = PickBridgeExtensionAsync(client)));
+        if (isConnected && client.MetadataFromBase && !BridgeExt.IsDumping)
+        {
+            var hasDump = !string.IsNullOrWhiteSpace(client.MetadataDumpFolder);
+            var dumpButton = CompactActionButton(hasDump ? "Обновить выгрузку" : "Выгрузить конфигурацию", () => _ = BridgeDumpFromUiAsync(hasDump));
+            dumpButton.ToolTip = "Выгрузить основную конфигурацию базы в файлы (метаданные для Cursor)";
+            actions.Children.Add(dumpButton);
+        }
         var menu = new List<(string, Action)>();
         if (isConnected && !string.IsNullOrWhiteSpace(client.ExtensionName))
         {
@@ -570,12 +633,17 @@ public partial class MainWindow : IBridgeContext
             menu.Add(("Отправить изменения в базу (push)", () => _ = BridgePushFromUiAsync()));
             menu.Add(("Откатить из резервной копии…", () => _ = BridgeRollbackFromUiAsync()));
         }
+        if (isConnected && client.MetadataFromBase && !BridgeExt.IsDumping)
+        {
+            menu.Add(("Выгрузить конфигурацию (если версия сменилась)", () => _ = BridgeDumpFromUiAsync(false)));
+            menu.Add(("Обновить выгрузку конфигурации (заново)", () => _ = BridgeDumpFromUiAsync(true)));
+        }
         menu.AddRange(new List<(string, Action)>
         {
             ("Сделать выбранным", () => SelectBridgeClient(client)),
             ("Изменить", () => EditBridgeClient(client)),
             ("Открыть папку расширения", () => OpenBridgeFolder(client.ExtensionFolder)),
-            ("Открыть папку выгрузки конфигурации", () => OpenBridgeFolder(client.ConfigDumpFolder)),
+            ("Открыть папку метаданных конфигурации", () => OpenBridgeFolder(client.EffectiveMetadataFolder)),
             ("Удалить", () => DeleteBridgeClient(client))
         });
         actions.Children.Add(RowOverflowButton(menu.ToArray()));
