@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -13,8 +13,8 @@
     <AssemblyTitle>WideS</AssemblyTitle>
     <ApplicationIcon>Assets\WideS.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>2.0.0</Version>
-    <!-- Агент 1С-моста — отдельные проекты в Bridge\, в WideS не компилируем -->
+    <Version>2.1.0</Version>
+    <!-- Папка Bridge\ (агент 1С-моста) хранится отдельно и в WideS не собирается: раздел удалён в 2.1 -->
     <DefaultItemExcludes>$(DefaultItemExcludes);Bridge\**</DefaultItemExcludes>
   </PropertyGroup>
 
@@ -37,8 +37,6 @@
     <ApplicationDefinition Remove="for-claude\**" />
     <Resource Include="Assets\WideS.ico" />
     <Resource Include="Assets\WideS.png" />
-    <!-- Общая логика 1С-моста: строка wides-bridge://, резолв туннеля -->
-    <ProjectReference Include="Bridge\WideS.BridgeAgent.Core\WideS.BridgeAgent.Core.csproj" />
   </ItemGroup>
 
   <Target Name="PrepareProjectsJsonPreservation" BeforeTargets="Publish">

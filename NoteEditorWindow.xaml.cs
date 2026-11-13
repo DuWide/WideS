@@ -40,6 +40,40 @@ public partial class NoteEditorWindow : Window
         _originalImportant = Note.IsImportant;
         _originalWorkspaceId = Note.WorkspaceId;
         LoadData();
+        HeaderTitle.Text = string.IsNullOrWhiteSpace(Note.Title) ? "Новая заметка" : Note.Title;
+        TitleBox.TextChanged += (_, _) => HeaderTitle.Text = string.IsNullOrWhiteSpace(TitleBox.Text) ? "Новая заметка" : TitleBox.Text.Trim();
+        PreviewKeyDown += OnPreviewKeyDown;
+        Loaded += (_, _) =>
+        {
+            if (string.IsNullOrWhiteSpace(TitleBox.Text)) TitleBox.Focus();
+            else TextBox.Focus();
+        };
+    }
+
+    private void OnPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.S && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control)
+        {
+            e.Handled = true;
+            if (TrySave(showValidationErrors: true)) Close();
+        }
+        else if (e.Key == System.Windows.Input.Key.Escape)
+        {
+            e.Handled = true;
+            if (!IsDirty() ||
+                WpfMessageBox.Show(this, "Закрыть без сохранения? Изменения будут потеряны.", "WideS",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            {
+                Close();
+            }
+        }
+    }
+
+    private void RollUp_Click(object sender, RoutedEventArgs e)
+    {
+        var rolled = EditorWindowHelper.ToggleRollUp(this, BodyRow, FooterRow, BodyArea, FooterBar);
+        RollUpGlyph.Data = (System.Windows.Media.Geometry)FindResource(rolled ? "ExpandIconGeometry" : "CollapseIconGeometry");
+        RollUpButton.ToolTip = rolled ? "Развернуть заметку" : "Свернуть в полоску (оставить только заголовок)";
     }
 
     private void LoadData()
@@ -103,6 +137,15 @@ public partial class NoteEditorWindow : Window
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => Close();
 
-    private void TitleBar_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e) =>
+    private void TitleBar_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2 && EditorWindowHelper.IsRolledUp(this))
+        {
+            RollUp_Click(sender, e);
+            e.Handled = true;
+            return;
+        }
+
         EditorWindowHelper.TitleBar_MouseLeftButtonDown(this, e);
+    }
 }

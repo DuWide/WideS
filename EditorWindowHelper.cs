@@ -12,6 +12,65 @@ public static class EditorWindowHelper
 
     public static void MinimizeWindow(Window window) => window.WindowState = WindowState.Minimized;
 
+    private sealed class RollUpState
+    {
+        public double Height;
+        public double MinHeight;
+        public GridLength BodyHeight;
+        public GridLength FooterHeight;
+        public ResizeMode ResizeMode;
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Window, RollUpState> RollUps = new();
+
+    public static bool IsRolledUp(Window window) => RollUps.TryGetValue(window, out _);
+
+    /// <summary>
+    /// «Свернуть в полоску»: окно заметки сжимается до шапки (как свёрнутое окно в macOS / roll-up в Linux),
+    /// оставаясь на экране. Повторный вызов разворачивает в прежний размер. Возвращает true, если окно свёрнуто.
+    /// </summary>
+    public static bool ToggleRollUp(
+        Window window,
+        System.Windows.Controls.RowDefinition bodyRow,
+        System.Windows.Controls.RowDefinition footerRow,
+        params UIElement[] parts)
+    {
+        if (RollUps.TryGetValue(window, out var state))
+        {
+            foreach (var part in parts) part.Visibility = Visibility.Visible;
+            bodyRow.Height = state.BodyHeight;
+            footerRow.Height = state.FooterHeight;
+            window.ResizeMode = state.ResizeMode;
+            window.MinHeight = state.MinHeight;
+            window.Height = state.Height;
+            RollUps.Remove(window);
+            return false;
+        }
+
+        if (window.WindowState == WindowState.Maximized)
+        {
+            window.WindowState = WindowState.Normal;
+        }
+
+        state = new RollUpState
+        {
+            Height = window.ActualHeight,
+            MinHeight = window.MinHeight,
+            BodyHeight = bodyRow.Height,
+            FooterHeight = footerRow.Height,
+            ResizeMode = window.ResizeMode
+        };
+        RollUps.Add(window, state);
+        foreach (var part in parts) part.Visibility = Visibility.Collapsed;
+        bodyRow.Height = new GridLength(0);
+        footerRow.Height = new GridLength(0);
+        window.MinHeight = 0;
+        window.ResizeMode = ResizeMode.CanMinimize;
+        // Шапка 56 + поля тени рамки (DialogFrame: Margin 12 со всех сторон) + рамка 1+1.
+        window.Height = 56 + 24 + 2;
+        return true;
+    }
+
     public static void TitleBar_MouseLeftButtonDown(Window window, MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Left)

@@ -35,22 +35,25 @@ public partial class FloatingDockWindow : Window
         _onNewNote = onNewNote;
         _onOpenMain = onOpenMain;
 
-        TaskButton.Content = DockContent("task", "Задача");
-        NoteButton.Content = DockContent("note", "Заметка");
-        OpenButton.Content = DockContent("open", "Открыть");
-        ServerSearchIcon.Content = MakeIcon("search", 14);
-        DockNpPrev.Content = MakeIcon("prev", 14);
-        DockNpPlay.Content = MakeIcon("play", 15);
-        DockNpNext.Content = MakeIcon("next", 14);
-        HideButton.Content = MakeIcon("close", 14);
+        TaskButton.Content = UiIconFactory.CreateInherit("task", 18);
+        NoteButton.Content = UiIconFactory.CreateInherit("note", 18);
+        OpenButton.Content = UiIconFactory.CreateInherit("open", 18);
+        HideButton.Content = UiIconFactory.CreateInherit("close", 16);
+        ServerSearchIcon.Content = UiIconFactory.Create("search", 16, "MutedBrush");
+        DockArtPlaceholder.Content = UiIconFactory.Create("music", 14, "MutedBrush");
+        DockNpPrev.Content = UiIconFactory.CreateInherit("prev", 14);
+        DockNpPlay.Content = UiIconFactory.CreateInherit("play", 16);
+        DockNpNext.Content = UiIconFactory.CreateInherit("next", 14);
 
         Deactivated += (_, _) =>
         {
-            ServerPopup.IsOpen = false;
+            CloseResults();
             if (_autoHide && !_closing) HideDock();
         };
         Closing += (_, e) => { if (!e.Cancel) _closing = true; };
         Loaded += (_, _) => PositionDock();
+        // Окно растёт вверх при раскрытии результатов: низ панели остаётся на месте.
+        SizeChanged += (_, _) => { if (IsVisible) PositionDock(); };
 
         _mediaTimer.Tick += async (_, _) => await UpdateNowPlaying();
         _rootShadow = Root.Effect;
@@ -74,8 +77,8 @@ public partial class FloatingDockWindow : Window
 
     public void RefreshTheme()
     {
-        Root.SetResourceReference(Border.BackgroundProperty, "PanelBrush");
-        Root.SetResourceReference(Border.BorderBrushProperty, "AccentBorderBrush");
+        Root.SetResourceReference(Border.BackgroundProperty, "SurfaceSolidBrush");
+        Root.SetResourceReference(Border.BorderBrushProperty, "HairlineStrongBrush");
         InvalidateVisual();
         UpdateLayout();
     }
@@ -92,29 +95,28 @@ public partial class FloatingDockWindow : Window
         _onConnect = onConnect;
         _onShowPassword = onShowPassword;
         PinnedPanel.Children.Clear();
-        foreach (var item in pinned)
+        // На панели — до 4 избранных «чипов»: красная точка + имя. Остальные — в результатах поиска.
+        foreach (var item in pinned.Take(4))
         {
-            var label = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
-            label.Children.Add(MakeIcon("server", 16));
-            var text = new TextBlock
+            var label = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+            var dot = new System.Windows.Shapes.Ellipse { Width = 6, Height = 6, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+            dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, item.IsFavorite ? "AccentBrush" : "SubtleBrush");
+            label.Children.Add(dot);
+            label.Children.Add(new TextBlock
             {
                 Text = item.Name,
-                FontSize = 10,
-                MaxWidth = 72,
+                MaxWidth = 96,
                 TextTrimming = TextTrimming.CharacterEllipsis,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 3, 0, 0)
-            };
-            text.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-            label.Children.Add(text);
+                VerticalAlignment = VerticalAlignment.Center
+            });
             var button = new WpfButton
             {
                 Content = label,
                 ToolTip = string.IsNullOrWhiteSpace(item.Hotkey)
-                    ? $"Подключиться: {item.Name} ({item.Type} {item.Address})"
-                    : $"Подключиться: {item.Name} ({item.Type} {item.Address}) — {item.Hotkey}"
+                    ? $"Подключиться: {item.Name} ({item.Type})"
+                    : $"Подключиться: {item.Name} ({item.Type}) — {item.Hotkey}"
             };
-            button.SetResourceReference(StyleProperty, "DockButton");
+            button.SetResourceReference(StyleProperty, "DockChipButton");
             System.Windows.Automation.AutomationProperties.SetName(button, "Подключиться: " + item.Name);
             var captured = item;
             button.Click += (_, _) => ConnectTo(captured);
@@ -139,33 +141,69 @@ public partial class FloatingDockWindow : Window
         ServerList.Items.Clear();
         foreach (var item in _filtered)
         {
+            // Строка результата: плитка типа | имя + адрес | тип и клавиша.
             var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var name = new TextBlock
+            var tile = new Border
             {
-                Text = (item.IsFavorite ? "★ " : "") + item.Name,
-                FontSize = 13,
+                Width = 32,
+                Height = 32,
+                CornerRadius = new CornerRadius(8),
+                BorderThickness = new Thickness(1),
+                Child = UiIconFactory.Create(item.Type.Equals("RDP", StringComparison.OrdinalIgnoreCase) ? "server" : "nav-connections", 16,
+                    item.IsFavorite ? "AccentBrush" : "IconBrush"),
+                Margin = new Thickness(0, 0, 12, 0)
+            };
+            tile.SetResourceReference(Border.BackgroundProperty, item.IsFavorite ? "AccentSoftBgBrush" : "SurfaceRaisedBrush");
+            tile.SetResourceReference(Border.BorderBrushProperty, "HairlineBrush");
+            grid.Children.Add(tile);
+            var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            texts.Children.Add(new TextBlock
+            {
+                Text = item.Name,
+                FontSize = 13.5,
                 FontWeight = FontWeights.SemiBold,
                 TextTrimming = TextTrimming.CharacterEllipsis
-            };
-            grid.Children.Add(name);
-            var meta = new TextBlock
+            });
+            var address = new TextBlock
             {
-                Text = item.Type,
-                FontSize = 11,
-                Margin = new Thickness(12, 0, 0, 0),
-                VerticalAlignment = VerticalAlignment.Center
+                Text = string.IsNullOrWhiteSpace(item.Comment) ? item.Address : $"{item.Address}  ·  {item.Comment}",
+                FontSize = 11.5,
+                TextTrimming = TextTrimming.CharacterEllipsis
             };
-            meta.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-            Grid.SetColumn(meta, 1);
+            address.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            texts.Children.Add(address);
+            Grid.SetColumn(texts, 1);
+            grid.Children.Add(texts);
+            var meta = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+            if (!string.IsNullOrWhiteSpace(item.Hotkey))
+            {
+                var key = new TextBlock { Text = item.Hotkey, FontSize = 11, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+                key.SetResourceReference(TextBlock.ForegroundProperty, "SubtleBrush");
+                meta.Children.Add(key);
+            }
+
+            var type = new Border { Padding = new Thickness(7, 1, 7, 1), CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1) };
+            type.SetResourceReference(Border.BackgroundProperty, "SurfaceRaisedBrush");
+            type.SetResourceReference(Border.BorderBrushProperty, "HairlineBrush");
+            var typeText = new TextBlock { Text = item.Type, FontSize = 11 };
+            typeText.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            type.Child = typeText;
+            meta.Children.Add(type);
+            Grid.SetColumn(meta, 2);
             grid.Children.Add(meta);
-            ServerList.Items.Add(new ListBoxItem { Content = grid, Tag = item, Padding = new Thickness(10, 6, 10, 6) });
+            var listItem = new ListBoxItem { Content = grid, Tag = item, Padding = new Thickness(10, 6, 10, 6) };
+            System.Windows.Automation.AutomationProperties.SetName(listItem, $"{item.Name}, {item.Type}");
+            ServerList.Items.Add(listItem);
         }
 
         ServerPopupTitle.Text = _filtered.Count == 0
-            ? "Ничего не найдено"
-            : query.Length == 0 ? "Избранные и частые" : $"Найдено: {_filtered.Count}";
+            ? "Ничего не найдено — проверьте имя или адрес"
+            : query.Length == 0 ? "Избранные и частые" : "Результаты";
+        ServerPopupCount.Text = _filtered.Count == 0 ? "" : $"{_filtered.Count} из {_connections.Count}";
+        ServerList.Visibility = _filtered.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (ServerList.Items.Count > 0) ServerList.SelectedIndex = 0;
         ServerSearchHint.Visibility = query.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -173,13 +211,36 @@ public partial class FloatingDockWindow : Window
     private void ServerSearch_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
         RenderServerList();
-        ServerPopup.IsOpen = true;
+        OpenResults();
     }
 
     private void ServerSearch_TextChanged(object sender, TextChangedEventArgs e)
     {
         RenderServerList();
-        ServerPopup.IsOpen = true;
+        OpenResults();
+    }
+
+    /// <summary>Раскрыть результаты внутри панели (плавное появление, без отдельного всплывающего окна).</summary>
+    private void OpenResults()
+    {
+        if (ResultsPanel.Visibility == Visibility.Visible) return;
+        ResultsPanel.Visibility = Visibility.Visible;
+        SearchShell.SetResourceReference(Border.BorderBrushProperty, "AccentBorderBrush");
+        if (PerformanceProfile.ReducedEffects) return;
+        ResultsPanel.Opacity = 0;
+        var fade = new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(140))
+        {
+            EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut }
+        };
+        ResultsPanel.BeginAnimation(OpacityProperty, fade);
+    }
+
+    private void CloseResults()
+    {
+        ResultsPanel.BeginAnimation(OpacityProperty, null);
+        ResultsPanel.Opacity = 1;
+        ResultsPanel.Visibility = Visibility.Collapsed;
+        SearchShell.SetResourceReference(Border.BorderBrushProperty, "HairlineBrush");
     }
 
     private void ServerSearch_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
@@ -208,7 +269,7 @@ public partial class FloatingDockWindow : Window
                 e.Handled = true;
                 break;
             case Key.Escape:
-                if (ServerPopup.IsOpen || ServerSearchBox.Text.Length > 0)
+                if (ResultsPanel.Visibility == Visibility.Visible || ServerSearchBox.Text.Length > 0)
                 {
                     CloseServerPopup();
                 }
@@ -241,8 +302,8 @@ public partial class FloatingDockWindow : Window
 
     private void CloseServerPopup()
     {
-        ServerPopup.IsOpen = false;
         ServerSearchBox.Text = "";
+        CloseResults();
         Keyboard.ClearFocus();
     }
 
@@ -271,13 +332,14 @@ public partial class FloatingDockWindow : Window
         var area = SystemParameters.WorkArea;
         if (_dockPosition.Equals("Tray", StringComparison.OrdinalIgnoreCase))
         {
-            Left = area.Right - ActualWidth - 18;
-            Top = area.Bottom - ActualHeight - 18;
+            // Окно имеет поле 16 px под тень — визуальный отступ от края экрана ≈ 18 px.
+            Left = area.Right - ActualWidth - 2;
+            Top = area.Bottom - ActualHeight - 2;
         }
         else
         {
             Left = area.Left + (area.Width - ActualWidth) / 2;
-            Top = area.Bottom - ActualHeight - 18;
+            Top = area.Bottom - ActualHeight - 2;
         }
     }
 
@@ -291,7 +353,7 @@ public partial class FloatingDockWindow : Window
         }
 
         _mediaTimer.Stop();
-        ServerPopup.IsOpen = false;
+        CloseResults();
         Hide();
     }
 
@@ -344,7 +406,6 @@ public partial class FloatingDockWindow : Window
         if (!_showMedia)
         {
             MediaPanel.Visibility = Visibility.Collapsed;
-            MediaSeparator.Visibility = Visibility.Collapsed;
             return;
         }
 
@@ -357,7 +418,6 @@ public partial class FloatingDockWindow : Window
         var snap = await _mediaService.GetSnapshotAsync();
         var visible = snap.HasSession ? Visibility.Visible : Visibility.Collapsed;
         MediaPanel.Visibility = visible;
-        MediaSeparator.Visibility = visible;
         if (!snap.HasSession) return;
 
         UiHelpers.SetAlbumArt(DockAlbumArt, snap.AlbumArt);
@@ -365,7 +425,7 @@ public partial class FloatingDockWindow : Window
         DockNpArtist.Text = string.IsNullOrWhiteSpace(snap.Source)
             ? snap.Artist
             : $"{snap.Artist} · {snap.Source}".Trim(' ', '·');
-        DockNpPlay.Content = MakeIcon(snap.IsPlaying ? "pause" : "play", 15);
+        DockNpPlay.Content = UiIconFactory.CreateInherit(snap.IsPlaying ? "pause" : "play", 16);
     }
 
     private FrameworkElement DockContent(string icon, string label)

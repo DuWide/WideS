@@ -115,41 +115,19 @@ public sealed class MessengerWebAppsView : WpfUserControl, IWebNavigationHost, I
         VerticalContentAlignment = System.Windows.VerticalAlignment.Stretch;
 
         var root = new Grid();
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-
+        // Вкладки живут в шапке окна WideS (сегмент рядом с заголовком), а не отдельной полосой над чатом:
+        // браузеру достаётся вся высота.
         var tabs = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        _whatsAppTab = TabButton(WhatsAppKey, "Alt+1", _whatsApp);
-        _telegramTab = TabButton(TelegramKey, "Alt+2", _telegram);
+        _whatsAppTab = TabButton(WhatsAppKey, "Alt+1", "message", _whatsApp);
+        _telegramTab = TabButton(TelegramKey, "Alt+2", "telegram", _telegram);
         tabs.Children.Add(_whatsAppTab);
         tabs.Children.Add(_telegramTab);
+        TabStrip = new Border { Child = tabs, VerticalAlignment = VerticalAlignment.Center };
+        TabStrip.SetResourceReference(StyleProperty, "SegmentHost");
 
-        var hint = new TextBlock
-        {
-            Text = "Ctrl+Tab — другой мессенджер · файлы можно перетащить в чат",
-            FontSize = DesignTokens.FontCaption,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 4, 0)
-        };
-        hint.SetResourceReference(TextBlock.ForegroundProperty, "SubtleBrush");
-        DockPanel.SetDock(hint, Dock.Right);
-
-        var bar = new DockPanel
-        {
-            LastChildFill = true,
-            Margin = new Thickness(12, 6, 12, 6)
-        };
-        // Масштаб, «Домой» и «Обновить» — в заголовке окна (группа веб-инструментов WideS).
-        bar.Children.Add(hint);
-        bar.Children.Add(tabs);
-        root.Children.Add(bar);
-
-        var views = new Grid();
-        views.Children.Add(_whatsApp);
-        views.Children.Add(_telegram);
+        root.Children.Add(_whatsApp);
+        root.Children.Add(_telegram);
         _telegram.Visibility = Visibility.Collapsed;
-        Grid.SetRow(views, 1);
-        root.Children.Add(views);
 
         Content = root;
         _whatsApp.NavigationStateChanged += ChildNavigationStateChanged;
@@ -164,6 +142,9 @@ public sealed class MessengerWebAppsView : WpfUserControl, IWebNavigationHost, I
 
     public event EventHandler? NavigationStateChanged;
     public event EventHandler? ZoomPercentChanged;
+
+    /// <summary>Сегмент «WhatsApp | Telegram» для шапки окна.</summary>
+    public Border TabStrip { get; }
 
     /// <summary>Изменилось число непрочитанных: (сервис, было, стало).</summary>
     public event Action<string, int, int>? UnreadChanged;
@@ -254,9 +235,12 @@ public sealed class MessengerWebAppsView : WpfUserControl, IWebNavigationHost, I
         UnreadChanged?.Invoke(app, old, count);
     }
 
-    private WpfButton TabButton(string title, string hotkey, WebAppView view)
+    private WpfButton TabButton(string title, string hotkey, string icon, WebAppView view)
     {
         var label = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+        var glyph = UiIconFactory.CreateInherit(icon, 14);
+        glyph.Margin = new Thickness(0, 0, 8, 0);
+        label.Children.Add(glyph);
         label.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center });
         var badgeText = new TextBlock
         {
@@ -280,8 +264,7 @@ public sealed class MessengerWebAppsView : WpfUserControl, IWebNavigationHost, I
         var button = new WpfButton
         {
             Content = label,
-            MinWidth = 96,
-            Margin = new Thickness(0, 0, 4, 0),
+            MinWidth = 112,
             ToolTip = $"{title} ({hotkey})"
         };
         System.Windows.Automation.AutomationProperties.SetName(button, title);

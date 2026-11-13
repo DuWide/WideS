@@ -3,68 +3,95 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Заметка"
         Icon="Assets/WideS.ico"
-        Width="880"
-        Height="660"
-        MinWidth="700"
-        MinHeight="500"
+        Width="860"
+        Height="640"
+        MinWidth="560"
+        MinHeight="360"
         WindowStartupLocation="CenterOwner"
         WindowStyle="None"
         AllowsTransparency="True"
-        ResizeMode="CanResize"
+        ResizeMode="CanResizeWithGrip"
         Background="Transparent">
     <Border Style="{StaticResource DialogFrame}">
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="42" />
-                <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
                 <RowDefinition Height="56" />
+                <RowDefinition x:Name="BodyRow" Height="*" />
+                <RowDefinition x:Name="FooterRow" Height="56" />
             </Grid.RowDefinitions>
 
-            <Border Grid.Row="0" Style="{StaticResource DialogHeader}"
-                    CornerRadius="7,7,0,0"
-                    BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1"
-                    MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
-                <DockPanel LastChildFill="True">
-                    <Button DockPanel.Dock="Right" Style="{StaticResource DialogCloseButton}" Click="Close_Click"><Path Data="{StaticResource CloseIconGeometry}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="13" Height="13" Stretch="Uniform" /></Button>
-                    <TextBlock x:Name="HeaderTitle" Text="Заметка" Foreground="{StaticResource TextBrush}"
-                               FontWeight="SemiBold" FontSize="14"
-                               VerticalAlignment="Center" Margin="18,0,0,0"
-                               TextTrimming="CharacterEllipsis" />
-                </DockPanel>
+            <!-- Шапка заметки: иконка, название и время; справа «свернуть в полоску», «свернуть» и «закрыть». -->
+            <Border x:Name="HeaderBar" Grid.Row="0" Style="{StaticResource DialogHeader}" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                <Grid Margin="16,0,12,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border Width="32" Height="32" CornerRadius="8" Background="{DynamicResource AccentSoftBgBrush}"
+                            BorderBrush="{DynamicResource AccentBorderBrush}" BorderThickness="1" VerticalAlignment="Center">
+                        <Path Data="M 15 2 H 6 a 2 2 0 0 0 -2 2 v 16 a 2 2 0 0 0 2 2 h 12 a 2 2 0 0 0 2 -2 V 7 Z M 14 2 v 4 a 2 2 0 0 0 2 2 h 4 M 16 13 H 8 M 16 17 H 8"
+                              Style="{StaticResource GlyphPath}" Width="15" Height="15" Stroke="{DynamicResource AccentBrush}" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="12,0,12,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="HeaderTitle" Text="Заметка" FontFamily="{StaticResource DisplayFont}" FontWeight="SemiBold" FontSize="15"
+                                   TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="HeaderMeta" Text="" FontSize="11.5" Foreground="{DynamicResource SubtleBrush}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="RollUpButton" Style="{StaticResource IconButton}" Click="RollUp_Click"
+                                ToolTip="Свернуть в полоску (оставить только заголовок)" AutomationProperties.Name="Свернуть в полоску">
+                            <Path x:Name="RollUpGlyph" Data="{StaticResource CollapseIconGeometry}" Style="{StaticResource GlyphPath}" />
+                        </Button>
+                        <Button Style="{StaticResource IconButton}" Click="Minimize_Click" Margin="2,0"
+                                ToolTip="Свернуть на панель задач" AutomationProperties.Name="Свернуть">
+                            <Path Data="{StaticResource MinimizeIconGeometry}" Style="{StaticResource GlyphPath}" />
+                        </Button>
+                        <Button Style="{StaticResource DialogCloseButton}" Click="Close_Click" ToolTip="Закрыть" AutomationProperties.Name="Закрыть">
+                            <Path Data="{StaticResource CloseIconGeometry}" Style="{StaticResource GlyphPath}" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
             </Border>
 
-            <TextBox x:Name="BodyText"
-                     Grid.Row="1"
-                     Margin="24,0,24,8"
-                     TextWrapping="Wrap"
-                     AcceptsReturn="True"
-                     VerticalScrollBarVisibility="Auto"
-                     FontFamily="Consolas"
-                     FontSize="14"
-                     Background="{DynamicResource InputBgBrush}"
-                     BorderBrush="{DynamicResource BorderMainBrush}"
-                     BorderThickness="1"
-                     Padding="10,6" />
-
-            <Border Grid.Row="2" Margin="24,0,24,0" MaxHeight="96">
-                <DockPanel LastChildFill="True">
-                    <TextBlock DockPanel.Dock="Top" Text="Просмотр" FontSize="11"
-                               Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
+            <!-- Текст / Просмотр — одна область и переключатель вместо двух дублирующих панелей. -->
+            <Grid x:Name="BodyArea" Grid.Row="1" Margin="20,16,20,12">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Border Style="{StaticResource SegmentHost}" Margin="0,0,0,12">
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="TextModeButton" Content="Текст" Style="{StaticResource SegmentButtonActive}" Click="TextMode_Click" />
+                        <Button x:Name="PreviewModeButton" Content="Просмотр" Style="{StaticResource SegmentButton}" Click="PreviewMode_Click" />
+                    </StackPanel>
+                </Border>
+                <TextBlock Grid.Row="0" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,0,12" FontSize="11.5"
+                           Foreground="{DynamicResource SubtleBrush}" Text="Ctrl+S — сохранить" />
+                <TextBox x:Name="BodyText" Grid.Row="1" TextWrapping="Wrap" AcceptsReturn="True" AcceptsTab="True"
+                         VerticalScrollBarVisibility="Auto" FontFamily="{StaticResource MonoFont}" FontSize="13.5" Padding="12,10" />
+                <Border x:Name="PreviewArea" Grid.Row="1" Visibility="Collapsed" Background="{DynamicResource SurfaceSunkenBrush}"
+                        BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" CornerRadius="8" Padding="14,12">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel x:Name="PreviewPanel" />
                     </ScrollViewer>
-                </DockPanel>
-            </Border>
+                </Border>
+            </Grid>
 
-            <Border Grid.Row="3" Background="{StaticResource SidebarBrush}"
-                    CornerRadius="0,0,7,7"
-                    BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0">
-                <WrapPanel HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,20,0">
-                    <Button Content="Копировать" Style="{StaticResource GhostButton}" Click="Copy_Click" />
-                    <Button Content="Сохранить" Style="{StaticResource PrimaryButton}" Click="Save_Click" />
-                    <Button Content="Закрыть" Style="{StaticResource GhostButton}" Click="Close_Click" />
-                </WrapPanel>
+            <Border x:Name="FooterBar" Grid.Row="2" Style="{StaticResource DialogFooter}">
+                <Grid Margin="20,0">
+                    <TextBlock x:Name="DirtyText" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource SubtleBrush}" Text="Без изменений" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button Style="{StaticResource GhostButton}" Click="Copy_Click" Margin="0,0,8,0" Padding="10,0,12,0">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="M 10 8 h 10 a 2 2 0 0 1 2 2 v 10 a 2 2 0 0 1 -2 2 H 10 a 2 2 0 0 1 -2 -2 V 10 a 2 2 0 0 1 2 -2 z M 4 16 c -1.1 0 -2 -0.9 -2 -2 V 4 c 0 -1.1 0.9 -2 2 -2 h 10 c 1.1 0 2 0.9 2 2"
+                                      Style="{StaticResource GlyphPath}" Width="14" Height="14" />
+                                <TextBlock Text="Копировать" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="SaveButton" Content="Сохранить" Style="{StaticResource PrimaryButton}" Click="Save_Click" />
+                    </StackPanel>
+                </Grid>
             </Border>
         </Grid>
     </Border>

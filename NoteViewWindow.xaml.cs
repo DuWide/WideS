@@ -1,8 +1,14 @@
 using System.Windows;
+using System.Windows.Input;
 using WpfClipboard = System.Windows.Clipboard;
 
 namespace DevCockpit;
 
+/// <summary>
+/// Окно заметки 2.1: в шапке — «свернуть в полоску» (остаётся только заголовок, удобно держать
+/// заметку под рукой поверх работы), «свернуть» на панель задач и «закрыть».
+/// Текст и просмотр — одна область с переключателем; Ctrl+S — сохранить.
+/// </summary>
 public partial class NoteViewWindow : Window
 {
     public bool Saved { get; private set; }
@@ -15,21 +21,72 @@ public partial class NoteViewWindow : Window
         InitializeComponent();
         _note = note;
         _originalText = note.Text ?? "";
-        HeaderTitle.Text = string.IsNullOrWhiteSpace(note.Title) ? "(без заголовка)" : note.Title;
+        var title = string.IsNullOrWhiteSpace(note.Title) ? "(без заголовка)" : note.Title;
+        Title = title;
+        HeaderTitle.Text = title;
+        HeaderMeta.Text = $"Изменена {note.UpdatedAt:dd.MM.yyyy HH:mm}";
         BodyText.Text = _originalText;
-        UiHelpers.BuildNotePreview(PreviewPanel, _originalText);
-        BodyText.TextChanged += (_, _) => UiHelpers.BuildNotePreview(PreviewPanel, BodyText.Text);
+        BodyText.TextChanged += (_, _) => UpdateDirty();
+        PreviewKeyDown += OnPreviewKeyDown;
         Loaded += (_, _) =>
         {
             BodyText.Focus();
             BodyText.CaretIndex = BodyText.Text.Length;
         };
+        UpdateDirty();
     }
 
     private bool IsDirty => !string.Equals(BodyText.Text ?? "", _originalText, StringComparison.Ordinal);
 
-    private void TitleBar_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e) =>
+    private void UpdateDirty()
+    {
+        DirtyText.Text = IsDirty ? "● Есть несохранённые изменения" : "Без изменений";
+        DirtyText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, IsDirty ? "AccentBrush" : "SubtleBrush");
+        SaveButton.IsEnabled = IsDirty;
+    }
+
+    private void OnPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            e.Handled = true;
+            if (IsDirty && TrySave()) Close();
+        }
+    }
+
+    private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2 && EditorWindowHelper.IsRolledUp(this))
+        {
+            RollUp_Click(sender, e);
+            e.Handled = true;
+            return;
+        }
+
         EditorWindowHelper.TitleBar_MouseLeftButtonDown(this, e);
+    }
+
+    private void RollUp_Click(object sender, RoutedEventArgs e)
+    {
+        var rolled = EditorWindowHelper.ToggleRollUp(this, BodyRow, FooterRow, BodyArea, FooterBar);
+        RollUpGlyph.Data = (System.Windows.Media.Geometry)FindResource(rolled ? "ExpandIconGeometry" : "CollapseIconGeometry");
+        RollUpButton.ToolTip = rolled ? "Развернуть заметку" : "Свернуть в полоску (оставить только заголовок)";
+    }
+
+    private void Minimize_Click(object sender, RoutedEventArgs e) => EditorWindowHelper.MinimizeWindow(this);
+
+    private void TextMode_Click(object sender, RoutedEventArgs e) => SetPreviewMode(false);
+
+    private void PreviewMode_Click(object sender, RoutedEventArgs e) => SetPreviewMode(true);
+
+    private void SetPreviewMode(bool preview)
+    {
+        if (preview) UiHelpers.BuildNotePreview(PreviewPanel, BodyText.Text ?? "");
+        PreviewArea.Visibility = preview ? Visibility.Visible : Visibility.Collapsed;
+        BodyText.Visibility = preview ? Visibility.Collapsed : Visibility.Visible;
+        TextModeButton.Style = (Style)FindResource(preview ? "SegmentButton" : "SegmentButtonActive");
+        PreviewModeButton.Style = (Style)FindResource(preview ? "SegmentButtonActive" : "SegmentButton");
+    }
 
     private void Copy_Click(object sender, RoutedEventArgs e) => WpfClipboard.SetText(BodyText.Text ?? "");
 

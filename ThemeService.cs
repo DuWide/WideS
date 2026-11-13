@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Media;
 using WpfApplication = System.Windows.Application;
 using WpfColor = System.Windows.Media.Color;
@@ -46,7 +46,7 @@ public static class ThemeService
             accentSoft: "#202923", accentBorder: "#3A5040", text: "#F1F1F1", muted: "#B2B2B2", subtle: "#7F7F7F", icon: "#E6E6E6",
             border: "#353535", borderSubtle: "#272727", success: "#6F9878", warning: "#C49A61", danger: "#C76E6E",
             info: "#A5AAA6", purple: "#9B91AE", log: "#101010", scroll: "#454545", scrollHover: "#626262")),
-        new("Raycast", "Raycast (стекло + UX)", Palette(
+        new("Raycast", "Raycast", Palette(
             appBg: "#121212", sidebar: "#E0141414", panel: "#CC1A1A1A", card: "#B81F1F1F", cardHover: "#CC262626",
             input: "#1FFFFFFF", elevated: "#28FFFFFF", accent: "#E11D2E", accentHover: "#F23444", accentPressed: "#B81624",
             accentSoft: "#38E11D2E", accentBorder: "#55E11D2E", text: "#F5F5F5", muted: "#B0B0B0", subtle: "#8A8A8A", icon: "#ECECEC",
@@ -87,7 +87,20 @@ public static class ThemeService
             SetBrush(resources, "FocusRingBrush", WithAlpha(focusBase, 0xE0));
         }
         SetBrush(resources, "TooltipBgBrush", WpfColor.FromArgb(0xF2, 0x1E, 0x1E, 0x1E));
-        SetBrush(resources, "SurfaceSolidBrush", WpfColor.FromArgb(0xFA, 0x19, 0x19, 0x19));
+        SetBrush(resources, "SurfaceSolidBrush", WpfColor.FromArgb(0xFA, 0x1A, 0x1A, 0x1B));
+
+        // 2.1: слои поверхности поверх стекла. Всё строится из белого/чёрного с альфой,
+        // поэтому красное свечение фона просвечивает одинаково во всех панелях.
+        SetBrush(resources, "SurfaceSunkenBrush", WpfColor.FromArgb(0x38, 0x00, 0x00, 0x00));
+        SetBrush(resources, "SurfaceRaisedBrush", WithAlpha(Colors.White, 0x0F));
+        SetBrush(resources, "SurfaceHoverBrush", WithAlpha(Colors.White, 0x12));
+        SetBrush(resources, "SurfacePressedBrush", WithAlpha(Colors.White, 0x1F));
+        SetBrush(resources, "SurfaceSelectedBrush", WithAlpha(Colors.White, 0x1A));
+        SetBrush(resources, "HairlineBrush", WithAlpha(Colors.White, 0x0F));
+        SetBrush(resources, "HairlineStrongBrush", WithAlpha(Colors.White, 0x1C));
+        SetBrush(resources, "AccentHighlightBrush", WithAlpha(Colors.White, 0x45));
+        SetBrush(resources, "DangerTextBrush", WpfColor.FromRgb(0xFF, 0x6B, 0x76));
+        SetBrush(resources, "SuccessDotBrush", WpfColor.FromRgb(0x34, 0xC7, 0x59));
 
         // Raycast: стекло — полупрозрачные кнопки и без белых контуров.
         if (UsesAmbientGlow(preset.Id) && resources["Accent"] is WpfColor accent)

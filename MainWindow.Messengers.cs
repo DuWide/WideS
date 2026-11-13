@@ -107,8 +107,8 @@ public partial class MainWindow
             if (_sideNavButtons.TryGetValue("messengers", out var navButton))
             {
                 navButton.ToolTip = total > 0
-                    ? $"Мессенджеры (Ctrl+6) — непрочитанных: WhatsApp {whatsApp}, Telegram {telegram}"
-                    : "Мессенджеры (Ctrl+6)";
+                    ? $"Мессенджеры  ·  Ctrl+5 — непрочитанных: WhatsApp {whatsApp}, Telegram {telegram}"
+                    : "Мессенджеры  ·  Ctrl+5";
             }
         }
 

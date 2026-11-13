@@ -79,6 +79,7 @@ public partial class MainWindow
         RefreshDockConnections();
         UpdateJumpList();
         if (registerHotkeys) RegisterConnectionHotkeys();
+        RenderSidebarQuickConnect();
     }
 
     // ---------- Jump List (правый клик по значку WideS на панели задач) ----------

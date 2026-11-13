@@ -1,4 +1,4 @@
-using System.Net.Sockets;
+﻿using System.Net.Sockets;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -120,8 +120,8 @@ public static class UiHelpers
         protected override System.Windows.Size ArrangeOverride(System.Windows.Size finalSize)
         {
             var box = (WpfTextBox)AdornedElement;
-            // Шаблон TextBox применяет Padding дважды (рамка + поле ввода) — подсказка встаёт ровно на место текста.
-            var left = box.Padding.Left * 2 + box.BorderThickness.Left + 2;
+            // Шаблоны полей 2.1 применяют Padding один раз; +3 — внутренний отступ строки ввода WPF.
+            var left = box.Padding.Left + box.BorderThickness.Left + 3;
             var width = Math.Max(0, finalSize.Width - left - box.Padding.Right);
             var height = _text.DesiredSize.Height;
             _text.Arrange(new Rect(left, Math.Max(0, (finalSize.Height - height) / 2), width, height));
@@ -129,17 +129,38 @@ public static class UiHelpers
         }
     }
 
-    public static Border EmptyState(string title, string hint, string? actionText, Action? action)
+    public static Border EmptyState(string title, string hint, string? actionText, Action? action, string icon = "inbox")
     {
         var stack = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
+        // 2.1: иконка в мягко светящейся красной плитке — пустой экран не выглядит «сломанным».
+        var tile = new Border
+        {
+            Width = 56,
+            Height = 56,
+            CornerRadius = new CornerRadius(16),
+            BorderThickness = new Thickness(1),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, 0, 0, 16),
+            Child = UiIconFactory.Create(icon, 24, "AccentBrush"),
+            Effect = new System.Windows.Media.Effects.DropShadowEffect
+            {
+                Color = System.Windows.Media.Color.FromRgb(0xE1, 0x1D, 0x2E),
+                BlurRadius = 28,
+                ShadowDepth = 0,
+                Opacity = 0.35
+            }
+        };
+        tile.SetResourceReference(Border.BackgroundProperty, "AccentSoftBgBrush");
+        tile.SetResourceReference(Border.BorderBrushProperty, "AccentBorderBrush");
+        stack.Children.Add(tile);
         stack.Children.Add(new TextBlock
         {
             Text = title,
-            FontSize = 16,
+            FontSize = 15,
             FontWeight = FontWeights.SemiBold,
             Foreground = GetBrush("TextBrush"),
             HorizontalAlignment = HorizontalAlignment.Center,
-            Margin = new Thickness(0, 0, 0, 8)
+            Margin = new Thickness(0, 0, 0, 4)
         });
         stack.Children.Add(new TextBlock
         {
@@ -147,8 +168,9 @@ public static class UiHelpers
             FontSize = 13,
             Foreground = GetBrush("MutedBrush"),
             HorizontalAlignment = HorizontalAlignment.Center,
+            TextAlignment = TextAlignment.Center,
             TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 0, 0, 14)
+            Margin = new Thickness(0, 0, 0, 16)
         });
         if (!string.IsNullOrEmpty(actionText) && action is not null)
         {
@@ -180,10 +202,11 @@ public static class UiHelpers
     {
         return new Border
         {
-            Background = GetBrush("GhostButtonBgBrush"),
-            BorderThickness = new Thickness(0),
+            Background = GetBrush("SurfaceRaisedBrush"),
+            BorderBrush = GetBrush("HairlineBrush"),
+            BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(DesignTokens.RadiusSmall),
-            Padding = new Thickness(7, 2, 7, 2),
+            Padding = new Thickness(7, 1, 7, 1),
             Margin = new Thickness(0, 0, 8, 0),
             HorizontalAlignment = HorizontalAlignment.Left,
             Child = new TextBlock
@@ -323,16 +346,16 @@ public static class UiHelpers
             {
                 panel.Children.Add(new Border
                 {
-                    Background = GetBrush("PanelBrush"),
-                    BorderBrush = GetBrush("AccentBorderBrush"),
+                    Background = GetBrush("SurfaceSunkenBrush"),
+                    BorderBrush = GetBrush("HairlineBrush"),
                     BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(6),
-                    Padding = new Thickness(8, 6, 8, 6),
-                    Margin = new Thickness(0, 0, 0, 4),
+                    CornerRadius = new CornerRadius(8),
+                    Padding = new Thickness(12, 8, 12, 8),
+                    Margin = new Thickness(0, 4, 0, 8),
                     Child = new TextBlock
                     {
                         Text = part.Trim('\r', '\n'),
-                        FontFamily = new System.Windows.Media.FontFamily("Consolas"),
+                        FontFamily = new System.Windows.Media.FontFamily("Cascadia Mono, Consolas"),
                         FontSize = 13,
                         LineHeight = 17,
                         Foreground = GetBrush("TextBrush"),
@@ -345,8 +368,8 @@ public static class UiHelpers
                 panel.Children.Add(new TextBlock
                 {
                     Text = part.Trim(),
-                    FontSize = 14,
-                    LineHeight = 18,
+                    FontSize = 13.5,
+                    LineHeight = 21,
                     Foreground = GetBrush("TextBrush"),
                     TextWrapping = TextWrapping.Wrap,
                     Margin = new Thickness(0, 0, 0, 2)

@@ -128,7 +128,6 @@ public partial class MainWindow : Window
         InitializeNowPlaying();
         InitializeTelegramPolling();
         AddLog("OK", "WideS запущен.");
-        InitializeBridge();
     }
 
     private void InitializeTelegramPolling()
@@ -143,9 +142,9 @@ public partial class MainWindow : Window
 
     private async void InitializeNowPlaying()
     {
-        NpPrev.Content = MakeIcon("prev", 13);
-        NpPlay.Content = MakeIcon("play", 14);
-        NpNext.Content = MakeIcon("next", 13);
+        NpPrev.Content = UiIconFactory.CreateInherit("prev", 14);
+        NpPlay.Content = UiIconFactory.CreateInherit("play", 16);
+        NpNext.Content = UiIconFactory.CreateInherit("next", 14);
         try
         {
             await _mediaService.InitializeAsync();
@@ -185,21 +184,21 @@ public partial class MainWindow : Window
         // Раньше каждые 2 с заново декодировалась обложка и пересоздавались иконки, даже без изменений.
         var key = $"{snap.Source}\n{snap.Title}\n{snap.Artist}\n{snap.IsPlaying}";
         if (key == _lastNowPlayingKey && ReferenceEquals(snap.AlbumArt, _lastNowPlayingArt) &&
-            NowPlayingPanel.Visibility == Visibility.Visible)
+            (NowPlayingPanel.Visibility == Visibility.Visible || _compactSidebarApplied == true))
         {
             return;
         }
 
         _lastNowPlayingKey = key;
         _lastNowPlayingArt = snap.AlbumArt;
-        NowPlayingPanel.Visibility = Visibility.Visible;
+        NowPlayingPanel.Visibility = _compactSidebarApplied == true ? Visibility.Collapsed : Visibility.Visible;
         NpTitle.Text = snap.Title;
         NpArtist.Text = snap.Artist;
         var source = string.IsNullOrWhiteSpace(snap.Source) ? "Сейчас играет" : snap.Source;
         NowPlayingPanel.ToolTip = string.IsNullOrWhiteSpace(snap.Artist)
             ? $"{source}: {snap.Title}"
             : $"{source}: {snap.Title} — {snap.Artist}";
-        NpPlay.Content = MakeIcon(snap.IsPlaying ? "pause" : "play", 14);
+        NpPlay.Content = UiIconFactory.CreateInherit(snap.IsPlaying ? "pause" : "play", 16);
         UiHelpers.SetAlbumArt(NpAlbumArt, snap.AlbumArt);
     }
 
@@ -440,7 +439,6 @@ public partial class MainWindow : Window
         "tasks" => "nav-tasks",
         "notes" => "nav-notes",
         "connections" => "nav-connections",
-        "bridge" => "nav-bridge",
         "messengers" => "nav-messengers",
         "music" => "music",
         "tiktok" => "nav-tiktok",
@@ -452,24 +450,35 @@ public partial class MainWindow : Window
     private void AddNav(string text, string key, Action action, System.Windows.Controls.Panel? target = null)
     {
         _navActions.Add(action);
-        var hotkey = _navActions.Count <= 9 ? $" (Ctrl+{_navActions.Count})" : "";
+        var hotkey = _navActions.Count <= 9 ? $"Ctrl+{_navActions.Count}" : "";
+        // Строка раздела: иконка 18 | подпись | счётчик (или подсказка клавиши при наведении).
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var iconHost = new Grid { Width = 20, Height = 20 };
+        var icon = UiIconFactory.CreateInherit(NavIconKey(key), 18);
+        icon.HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
+        icon.VerticalAlignment = VerticalAlignment.Center;
+        iconHost.Children.Add(icon);
+        grid.Children.Add(iconHost);
+        _navIcons[key] = iconHost;
+
         var label = new TextBlock
         {
             Text = text,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(10, 0, 0, 0)
+            Margin = new Thickness(12, 0, 0, 0),
+            TextTrimming = TextTrimming.CharacterEllipsis
         };
+        Grid.SetColumn(label, 1);
+        grid.Children.Add(label);
         _navLabels[key] = label;
-        var stack = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
-        // Иконка со счётчиком в правом верхнем углу: виден и в узкой панели, где подписи скрыты.
-        var iconHost = new Grid { Width = 22, Height = 22 };
-        var icon = MakeIcon(NavIconKey(key), 18);
-        icon.HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
-        icon.VerticalAlignment = VerticalAlignment.Center;
-        iconHost.Children.Add(icon);
+
         var badgeText = new TextBlock
         {
-            FontSize = 9,
+            FontSize = 10.5,
             FontWeight = FontWeights.Bold,
             Foreground = WpfBrushes.White,
             HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
@@ -479,49 +488,35 @@ public partial class MainWindow : Window
         {
             Style = RequireStyle("CountBadge"),
             Child = badgeText,
-            MinWidth = 15,
-            Height = 15,
-            Padding = new Thickness(3, 0, 3, 0),
             HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0, -5, -8, 0),
+            VerticalAlignment = VerticalAlignment.Center,
             Visibility = Visibility.Collapsed
         };
-        iconHost.Children.Add(badge);
+        Grid.SetColumn(badge, 2);
+        grid.Children.Add(badge);
         _navBadges[key] = (badge, badgeText);
-        stack.Children.Add(iconHost);
-        stack.Children.Add(label);
+
         var button = new WpfButton
         {
-            Content = stack,
+            Content = grid,
             Tag = key,
-            ToolTip = text + hotkey,
+            ToolTip = string.IsNullOrEmpty(hotkey) ? text : $"{text}  ·  {hotkey}",
             Style = RequireStyle("NavButton")
         };
         System.Windows.Automation.AutomationProperties.SetName(button, text);
-        button.Click += (_, _) =>
-        {
-            action();
-        };
+        button.Click += (_, _) => action();
         _sideNavButtons[key] = button;
         (target ?? NavPanel).Children.Add(button);
     }
+
+    private readonly Dictionary<string, FrameworkElement> _navIcons = new(StringComparer.OrdinalIgnoreCase);
 
     private void UpdateNavHighlight(string? viewKey = null)
     {
         var key = viewKey ?? _currentViewKey ?? "projects";
         string? sideKey = key switch
         {
-            "projects"    => "projects",
-            "notes"       => "notes",
-            "connections" => "connections",
-            "tasks"       => "tasks",
-            "bridge"      => "bridge",
-            "messengers"  => "messengers",
-            "music"       => "music",
-            "tiktok"      => "tiktok",
-            "manga"       => "manga",
-            "settings"    => "settings",
+            "projects" or "notes" or "connections" or "tasks" or "messengers" or "music" or "tiktok" or "manga" or "settings" => key,
             _ => key.StartsWith("project:", StringComparison.OrdinalIgnoreCase) ? "projects" : null
         };
         if (sideKey is not null)
@@ -532,11 +527,15 @@ public partial class MainWindow : Window
         var activeStyle = _compactSidebarApplied == true ? "NavButtonActiveCompact" : "NavButtonActive";
         foreach (var (navKey, button) in _sideNavButtons)
         {
-            button.Style = RequireStyle(navKey.Equals(_activeSideNavKey, StringComparison.OrdinalIgnoreCase)
-                ? activeStyle
-                : "NavButton");
+            var active = navKey.Equals(_activeSideNavKey, StringComparison.OrdinalIgnoreCase);
+            button.Style = RequireStyle(active ? activeStyle : "NavButton");
+            // Активный раздел: иконка красная — главный акцент панели.
+            if (_navIcons.TryGetValue(navKey, out var iconHost))
+            {
+                if (active) iconHost.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "AccentBrush");
+                else iconHost.ClearValue(System.Windows.Documents.TextElement.ForegroundProperty);
+            }
         }
-
     }
 
     private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -644,7 +643,6 @@ public partial class MainWindow : Window
         _dockWindow?.Close();
         _trayIcon?.Dispose();
         DisposeWebApps();
-        ShutdownBridge();
         base.OnClosing(e);
     }
 
@@ -748,22 +746,23 @@ public partial class MainWindow : Window
 
     private void InitializeWindowIcons()
     {
-        // Все иконки заголовка — единого размера 16 px.
-        MinimizeButton.Content = MakeIcon("minus", 16);
-        MaximizeButton.Content = MakeIcon("maximize", 16);
-        CloseButton.Content = MakeIcon("close", 16);
-        BackButton.Content = MakeIcon("back", 16);
-        ForwardButton.Content = MakeIcon("forward", 16);
-        GlobalSearchIcon.Content = MakeIcon("search", 14);
-        DockToggleButton.Content = MakeIcon("dock", 16);
-        JournalButton.Content = MakeIcon("journal", 16);
-        WebZoomOutButton.Content = MakeIcon("minus", 16);
-        WebZoomInButton.Content = MakeIcon("plus", 16);
-        WebHomeButton.Content = MakeIcon("home", 16);
-        WebReloadButton.Content = MakeIcon("reload", 16);
-        WebReaderButton.Content = MakeIcon("fullscreen", 16);
-        StyleQuietIconButton(BackButton);
-        StyleQuietIconButton(ForwardButton);
+        // Единый размер иконок хрома: 16 px (кнопки окна — 14 px, как в Windows 11).
+        // CreateInherit: иконка берёт цвет из Foreground кнопки — hover и disabled меняют и её.
+        MinimizeButton.Content = UiIconFactory.CreateInherit("minus", 14);
+        MaximizeButton.Content = UiIconFactory.CreateInherit("maximize", 14);
+        CloseButton.Content = UiIconFactory.CreateInherit("close", 14);
+        BackButton.Content = UiIconFactory.CreateInherit("back", 16);
+        ForwardButton.Content = UiIconFactory.CreateInherit("forward", 16);
+        GlobalSearchIcon.Content = UiIconFactory.Create("search", 16, "MutedBrush");
+        DockToggleButton.Content = UiIconFactory.CreateInherit("dock", 16);
+        JournalButton.Content = UiIconFactory.CreateInherit("journal", 16);
+        WebZoomOutButton.Content = UiIconFactory.CreateInherit("minus", 14);
+        WebZoomInButton.Content = UiIconFactory.CreateInherit("plus", 14);
+        WebHomeButton.Content = UiIconFactory.CreateInherit("home", 16);
+        WebReloadButton.Content = UiIconFactory.CreateInherit("reload", 16);
+        WebReaderButton.Content = UiIconFactory.CreateInherit("fullscreen", 16);
+        NpArtPlaceholder.Content = UiIconFactory.Create("music", 16, "MutedBrush");
+        BrandVersionText.Text = $"версия {System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(2) ?? "2.1"}";
         StateChanged += (_, _) => ApplyWindowStateChrome();
         ApplyWindowStateChrome();
     }
@@ -812,7 +811,7 @@ public partial class MainWindow : Window
     private void SyncMaximizeButtonIcon()
     {
         var maximized = WindowState == WindowState.Maximized;
-        MaximizeButton.Content = MakeIcon(maximized ? "restore" : "maximize", 16);
+        MaximizeButton.Content = UiIconFactory.CreateInherit(maximized ? "restore" : "maximize", 14);
         MaximizeButton.ToolTip = maximized ? "Восстановить" : "Развернуть";
         System.Windows.Automation.AutomationProperties.SetName(MaximizeButton, maximized ? "Восстановить" : "Развернуть");
     }
@@ -822,7 +821,7 @@ public partial class MainWindow : Window
         SyncMaximizeButtonIcon();
         var maximized = WindowState == WindowState.Maximized;
         var radius = maximized ? new CornerRadius(0) : new CornerRadius(8);
-        var titleRadius = maximized ? new CornerRadius(0) : new CornerRadius(7, 7, 0, 0);
+        var titleRadius = maximized ? new CornerRadius(0) : new CornerRadius(0, 7, 0, 0);
         RootChromeBorder.CornerRadius = radius;
         TitleBarBorder.CornerRadius = titleRadius;
         if (WindowChrome.GetWindowChrome(this) is { } chrome)
@@ -902,7 +901,6 @@ public partial class MainWindow : Window
                 case "connections": ShowConnections(); break;
                 case "projects": ShowProjects(); break;
                 case "tasks": ShowTasks(); break;
-                case "bridge": ShowBridge(); break;
                 case "messengers": ShowMessengers(); break;
                 case "music": ShowMusic(); break;
                 case "tiktok": ShowTikTok(); break;
@@ -932,7 +930,6 @@ public partial class MainWindow : Window
             "connections" => "Подключения",
             "projects" => "Проекты",
             "tasks" => "Задачи",
-            "bridge" => "1С-мост",
             "history" => "История",
             "manga" => "Манга",
             "settings" => "Настройки",
@@ -1215,17 +1212,9 @@ public partial class MainWindow : Window
 
     private Border Card(string title)
     {
-        var card = new Border { Style = (Style)FindResource("Card"), Width = 352, MinHeight = 158 };
-        card.MouseEnter += (_, _) =>
-        {
-            card.Background = (WpfBrush)FindResource("CardHoverBrush");
-            card.BorderBrush = (WpfBrush)FindResource("AccentBorderBrush");
-        };
-        card.MouseLeave += (_, _) =>
-        {
-            card.Background = (WpfBrush)FindResource("CardBrush");
-            card.BorderBrush = (WpfBrush)FindResource("BorderMainBrush");
-        };
+        var card = new Border { Style = (Style)FindResource("Card"), Width = 352, MinHeight = 148 };
+        card.MouseEnter += (_, _) => card.SetResourceReference(Border.BorderBrushProperty, "HairlineStrongBrush");
+        card.MouseLeave += (_, _) => card.SetResourceReference(Border.BorderBrushProperty, "HairlineBrush");
         return card;
     }
 
@@ -1284,9 +1273,7 @@ public partial class MainWindow : Window
 
     private void AddViewModeButtons(System.Windows.Controls.Panel target, Action refresh)
     {
-        target.Children.Add(ViewModeButton(ViewDisplayMode.Tile, refresh));
-        target.Children.Add(ViewModeButton(ViewDisplayMode.List, refresh));
-        target.Children.Add(ViewModeButton(ViewDisplayMode.Table, refresh));
+        target.Children.Add(ViewModeSegment(refresh, includeTable: true));
     }
 
     private WpfButton ViewModeButton(ViewDisplayMode mode, Action refresh)
@@ -1299,19 +1286,32 @@ public partial class MainWindow : Window
             ViewDisplayMode.Table => ("table", "Таблица"),
             _ => ("grid", "Плитки")
         };
-        var button = IconButton(icon, () =>
+        var button = new WpfButton
+        {
+            Style = RequireStyle(selected ? "SegmentButtonActive" : "SegmentButton"),
+            Content = UiIconFactory.CreateInherit(icon, 14),
+            Width = 30,
+            Padding = new Thickness(0),
+            ToolTip = tip
+        };
+        System.Windows.Automation.AutomationProperties.SetName(button, tip);
+        button.Click += (_, _) =>
         {
             _viewModes[scope] = mode;
             _viewScope = scope;
             refresh();
-        }, tip, 32);
-        if (selected)
-        {
-            button.SetResourceReference(BackgroundProperty, "ElevatedBgBrush");
-        }
-
-        button.ToolTip = tip;
+        };
         return button;
+    }
+
+    /// <summary>Переключатель вида «Список / Плитки» одной капсулой.</summary>
+    private Border ViewModeSegment(Action refresh, bool includeTable = false)
+    {
+        var stack = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+        stack.Children.Add(ViewModeButton(ViewDisplayMode.List, refresh));
+        stack.Children.Add(ViewModeButton(ViewDisplayMode.Tile, refresh));
+        if (includeTable) stack.Children.Add(ViewModeButton(ViewDisplayMode.Table, refresh));
+        return new Border { Style = RequireStyle("SegmentHost"), Child = stack };
     }
 
     private WpfButton ViewButton(string text, bool listView, Action refresh)
@@ -1341,7 +1341,7 @@ public partial class MainWindow : Window
         {
             Content = text,
             Style = RequireStyle(selected ? "SegmentButtonActive" : "SegmentButton"),
-            Margin = new Thickness(0, 2, 2, 2),
+            Margin = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = System.Windows.HorizontalAlignment.Left
         };
@@ -1369,16 +1369,16 @@ public partial class MainWindow : Window
     {
         var row = new Border
         {
-            Background = (WpfBrush)FindResource("GhostButtonBgBrush"),
+            Background = WpfBrushes.Transparent,
             BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(DesignTokens.RadiusControl),
             Padding = new Thickness(12, 6, 8, 6),
-            Margin = new Thickness(3, 2, 3, 2),
+            Margin = new Thickness(0, 1, 0, 1),
             HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch,
             MinHeight = DesignTokens.RowHeight,
             Cursor = System.Windows.Input.Cursors.Hand
         };
-        AttachRowHover(row);
+        AttachRowHover(row, null);
 
         var panel = new DockPanel();
         if (actions.Length > 0)
@@ -1410,7 +1410,7 @@ public partial class MainWindow : Window
             });
         }
 
-        var titleText = Text(title, DesignTokens.FontBodyLarge, (WpfBrush)FindResource("TextBrush"), new Thickness(), FontWeights.SemiBold);
+        var titleText = Text(title, DesignTokens.FontBody, (WpfBrush)FindResource("TextBrush"), new Thickness(), FontWeights.SemiBold);
         titleText.TextWrapping = TextWrapping.NoWrap;
         titleText.TextTrimming = TextTrimming.CharacterEllipsis;
         titleText.VerticalAlignment = VerticalAlignment.Center;
@@ -1433,29 +1433,39 @@ public partial class MainWindow : Window
     /// </summary>
     private Border RaycastRowShell(bool allowTile = false)
     {
+        // 2.1: строка — прозрачная, подложка только при наведении; группы строк лежат на общей панели.
         var row = new Border
         {
             BorderThickness = new Thickness(0),
-            CornerRadius = new CornerRadius(DesignTokens.RadiusPanel),
-            Padding = new Thickness(14, 10, 8, 10),
-            Margin = new Thickness(0, 0, allowTile ? 8 : 0, 6),
-            Cursor = System.Windows.Input.Cursors.Hand
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(10, 8, 8, 8),
+            Margin = new Thickness(0, 0, allowTile ? 8 : 0, allowTile && IsTileView(_viewScope) ? 8 : 0),
+            Cursor = System.Windows.Input.Cursors.Hand,
+            Background = WpfBrushes.Transparent
         };
-        row.SetResourceReference(Border.BackgroundProperty, "CardBrush");
         if (allowTile && IsTileView(_viewScope))
         {
-            row.Width = 380;
+            row.Width = 360;
+            row.SetResourceReference(Border.BackgroundProperty, "CardBrush");
+            row.Padding = new Thickness(14, 12, 10, 12);
+            row.CornerRadius = new CornerRadius(12);
+            AttachRowHover(row, "CardBrush");
+            return row;
         }
 
-        AttachRowHover(row, "CardBrush");
+        AttachRowHover(row, null);
         return row;
     }
 
-    /// <summary>Тихая подсветка строки списка при наведении (состояние, а не карточка).</summary>
-    private void AttachRowHover(Border row, string normalKey = "GhostButtonBgBrush")
+    /// <summary>Тихая подсветка строки при наведении (null — прозрачный фон в покое).</summary>
+    private void AttachRowHover(Border row, string? normalKey = null)
     {
-        row.MouseEnter += (_, _) => row.SetResourceReference(Border.BackgroundProperty, "NavHoverBgBrush");
-        row.MouseLeave += (_, _) => row.SetResourceReference(Border.BackgroundProperty, normalKey);
+        row.MouseEnter += (_, _) => row.SetResourceReference(Border.BackgroundProperty, "SurfaceHoverBrush");
+        row.MouseLeave += (_, _) =>
+        {
+            if (normalKey is null) row.Background = WpfBrushes.Transparent;
+            else row.SetResourceReference(Border.BackgroundProperty, normalKey);
+        };
     }
 
     private Border ProjectEntityRow(string title, Action open, WpfBrush? marker, Action edit, Action delete)
@@ -1617,74 +1627,21 @@ public partial class MainWindow : Window
 
     private WpfButton ActionButton(string text, Action action, bool primary = true)
     {
+        // 2.1: тон кнопки задаёт только стиль дизайн-системы — главная (красная), обычная или опасная.
+        var lower = text.ToLowerInvariant();
+        var danger = lower.Contains("удал") || lower.Contains("очист");
         var button = new WpfButton
         {
             Content = text,
-            Style = (Style)FindResource(primary ? "PrimaryButton" : "GhostButton"),
-            Height = DesignTokens.ControlHeight,
+            Style = RequireStyle(danger ? "DangerButton" : primary ? "PrimaryButton" : "GhostButton"),
             MinWidth = 72,
-            MaxHeight = DesignTokens.ControlHeight,
             Padding = new Thickness(14, 0, 14, 0),
-            Margin = new Thickness(3),
+            Margin = new Thickness(0, 0, 8, 0),
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = System.Windows.HorizontalAlignment.Left
         };
-        ApplyButtonTone(button, text, primary);
         button.Click += (_, _) => action();
         return button;
-    }
-
-    private void ApplyButtonTone(WpfButton button, string text, bool primary)
-    {
-        var lower = text.ToLowerInvariant();
-        var bgKey = primary ? "PrimaryButtonBgBrush" : "GhostButtonBgBrush";
-        var borderKey = primary ? "PrimaryButtonBgBrush" : "GhostButtonBorderBrush";
-        var foregroundKey = primary ? "AccentForegroundBrush" : "TextBrush";
-
-        if (lower.Contains("удал") || lower.Contains("очист"))
-        {
-            bgKey = "DangerSoftBgBrush";
-            borderKey = "DangerBrush";
-            foregroundKey = "TextBrush";
-        }
-        else if (lower.Contains("пауза") || lower.Contains("отлож"))
-        {
-            bgKey = "FocusWarnBgBrush";
-            borderKey = "WarnBrush";
-            foregroundKey = "TextBrush";
-        }
-        else if (lower.Contains("заверш"))
-        {
-            bgKey = "SuccessSoftBgBrush";
-            borderKey = "SuccessBrush";
-            foregroundKey = "TextBrush";
-        }
-        else if ((lower.Contains("плит") || lower.Contains("спис")) && primary)
-        {
-            bgKey = "FilterBgBrush";
-            borderKey = "FilterBorderBrush";
-            foregroundKey = "TextBrush";
-        }
-        else if (IsRaycastUi && primary)
-        {
-            // Стеклянная заливка: без контура, только полупрозрачный цвет.
-            bgKey = "PrimaryButtonBgBrush";
-            borderKey = "PrimaryButtonBgBrush";
-            foregroundKey = "AccentForegroundBrush";
-            button.BorderThickness = new Thickness(0);
-        }
-        else if (IsRaycastUi)
-        {
-            button.BorderThickness = new Thickness(0);
-        }
-
-        button.Background = (WpfBrush)FindResource(bgKey);
-        button.BorderBrush = (WpfBrush)FindResource(borderKey);
-        // Стиль Raycast: без контуров у кнопок, смысл передают заливка и подпись.
-        button.BorderThickness = new Thickness(0);
-        button.Foreground = primary && foregroundKey == "AccentForegroundBrush"
-            ? WpfBrushes.White
-            : (WpfBrush)FindResource(foregroundKey);
     }
 
     private WpfButton LinkAction(string text, Action action)
@@ -1692,15 +1649,12 @@ public partial class MainWindow : Window
         var button = new WpfButton
         {
             Content = text,
-            Background = WpfBrushes.Transparent,
-            BorderThickness = new Thickness(0),
-            Foreground = (WpfBrush)FindResource("MutedBrush"),
-            Padding = new Thickness(0, 4, 16, 4),
-            Margin = new Thickness(0, 2, 10, 2),
+            Style = RequireStyle("SubtleButton"),
             Height = 28,
+            Padding = new Thickness(8, 0, 8, 0),
+            Margin = new Thickness(0, 0, 4, 0),
             HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Top,
-            Cursor = System.Windows.Input.Cursors.Hand
+            VerticalAlignment = VerticalAlignment.Center
         };
         button.Click += (_, _) => action();
         return button;
@@ -1717,18 +1671,17 @@ public partial class MainWindow : Window
 
     private WpfButton IconButton(string iconName, Action action, string tooltip, double size = 32)
     {
-        // Кнопка-иконка дизайн-системы: без рамки и заливки, подложка только при наведении/нажатии.
+        // Кнопка-иконка: подложка только при наведении; иконка 16 px (в мелких кнопках строк — 14 px)
+        // и цвета текста кнопки, поэтому при наведении светлеет вместе с ней.
         var button = new WpfButton
         {
             Style = RequireStyle("IconButton"),
-            Content = MakeIcon(iconName, Math.Clamp(size - 16, 12, 18)),
+            Content = UiIconFactory.CreateInherit(iconName, size >= 30 ? 16 : 14),
             Width = size,
             Height = size,
             MinWidth = size,
-            MaxHeight = size,
             Padding = new Thickness(0),
-            Margin = new Thickness(2),
-            Cursor = System.Windows.Input.Cursors.Hand,
+            Margin = new Thickness(0),
             ToolTip = tooltip,
             VerticalAlignment = VerticalAlignment.Center
         };

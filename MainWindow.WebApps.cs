@@ -33,10 +33,11 @@ public partial class MainWindow
     {
         EnterView("messengers");
         _viewScope = "messengers";
-        SetTitle("Мессенджеры", "WhatsApp и Telegram внутри WideS");
+        SetTitle("Мессенджеры", "Ctrl+Tab — переключить · файлы можно перетащить в чат");
         UseWebContentLayout();
 
         var view = EnsureMessengerView();
+        SetHeaderActions(view.TabStrip);
         // Вид мог загружаться в фоне (WebPreloadHost) — переносим его в раздел без перезагрузки страниц.
         if (WebPreloadHost.Children.Contains(view))
         {
@@ -52,7 +53,7 @@ public partial class MainWindow
     {
         EnterView("music");
         _viewScope = "music";
-        SetTitle("Музыка", "YouTube Music внутри WideS");
+        SetTitle("Музыка", "YouTube Music · играет в фоне, управление — в боковой панели и Dock");
         UseWebContentLayout();
 
         if (_musicWebApp is null)
@@ -71,7 +72,7 @@ public partial class MainWindow
     {
         EnterView("tiktok");
         _viewScope = "tiktok";
-        SetTitle("TikTok", "TikTok внутри WideS");
+        SetTitle("TikTok", "tiktok.com · вход сохраняется между запусками");
         UseWebContentLayout();
 
         if (_tikTokWebApp is null)
@@ -90,7 +91,7 @@ public partial class MainWindow
     {
         EnterView("manga");
         _viewScope = "manga";
-        SetTitle("Манга", "MangaLib внутри WideS · F11 — режим чтения");
+        SetTitle("Манга", "MangaLib · F11 — режим чтения · A/D — листать");
         UseWebContentLayout();
 
         if (_mangaWebApp is null)
@@ -328,7 +329,7 @@ public partial class MainWindow
             _immersiveByPage = false;
             WindowBoundsService.SetFullScreen(this, false);
             TitleBarBorder.Visibility = Visibility.Visible;
-            TitleBarRow.Height = new GridLength(40);
+            TitleBarRow.Height = new GridLength(56);
             SidebarChromeBorder.Visibility = Visibility.Visible;
             RootChromeBorder.BorderThickness = _rootBorderBeforeImmersive;
             _compactSidebarApplied = null;
@@ -342,7 +343,7 @@ public partial class MainWindow
         }
 
         _mangaWebApp?.SetReaderMode(enabled);
-        WebReaderButton.Content = MakeIcon(enabled ? "fullscreen-exit" : "fullscreen", 16);
+        WebReaderButton.Content = UiIconFactory.CreateInherit(enabled ? "fullscreen-exit" : "fullscreen", 16);
         SyncMaximizeButtonIcon();
     }
 
@@ -350,7 +351,8 @@ public partial class MainWindow
     {
         ContentScrollViewer.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
         ContentScrollViewer.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
-        ContentScrollViewer.Padding = new Thickness(0);
+        // Веб-страница — во всю ширину области контента, с тонким полем от краёв окна.
+        ContentScrollViewer.Padding = new Thickness(0, 0, 0, 0);
         ContentScrollViewer.HorizontalContentAlignment = System.Windows.HorizontalAlignment.Stretch;
         ContentScrollViewer.VerticalContentAlignment = System.Windows.VerticalAlignment.Stretch;
         ContentHost.HorizontalContentAlignment = System.Windows.HorizontalAlignment.Stretch;

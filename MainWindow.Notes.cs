@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
@@ -17,47 +17,17 @@ namespace DevCockpit;
 
 public partial class MainWindow
 {
+    private Guid? _selectedNoteId;
+    private string _notesFilter = "all";
+    private string _notesSort = "recent";
+
     private void ShowNotes()
     {
         EnterView("notes");
         _viewScope = "notes";
-        SetTitle("Заметки", "Общие заметки, не привязанные к проектам");
-        var root = new DockPanel();
-        var top = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
-        var list = new StackPanel { Margin = new Thickness(0) };
-        void Render()
-        {
-            list.Children.Clear();
-            var notes = _notes.Notes
-                         .Where(n => n.WorkspaceId is null)
-                         .OrderBy(n => n.Title, StringComparer.CurrentCultureIgnoreCase)
-                         .ToList();
-
-            if (notes.Count == 0)
-            {
-                list.Children.Add(UiHelpers.EmptyState("Заметок нет", "Создайте первую заметку.", "Новая заметка", () => AddNote()));
-                return;
-            }
-
-            if (IsRaycastUi)
-            {
-                foreach (var note in notes)
-                    list.Children.Add(NoteRaycastRow(note));
-            }
-            else
-            {
-                list.Children.Add(NoteTableHeader());
-                foreach (var note in notes)
-                    list.Children.Add(NoteCompactRow(note));
-            }
-        }
-        top.Children.Add(ActionButton("Новая заметка", () => AddNote()));
-        DockPanel.SetDock(top, Dock.Top);
-        root.Children.Add(top);
-        Render();
-        root.Children.Add(list);
-        ContentHost.Content = root;
+        BuildNotesPage("Заметки", n => n.WorkspaceId is null, null);
     }
+
     private void ViewNote(NoteItem note)
     {
         if (EditorWindowHelper.TryActivate(note.Id)) return;
@@ -79,44 +49,215 @@ public partial class MainWindow
     {
         _selectedProject = project;
         _viewScope = "project-notes";
-        SetTitle($"Заметки: {project.Name}", "Заметки, привязанные только к этому проекту");
-        var root = new DockPanel();
-        var top = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
-        var list = new StackPanel { Margin = new Thickness(0) };
+        BuildNotesPage($"Заметки: {project.Name}", n => n.WorkspaceId == project.Id, project);
+    }
+
+    /// <summary>
+    /// Заметки 2.1 — список и панель предпросмотра.
+    /// Текст заметки показывается только после щелчка по ней (в заметках бывают пароли),
+    /// двойной щелчок открывает отдельное окно заметки.
+    /// </summary>
+    private void BuildNotesPage(string title, Func<NoteItem, bool> scope, ProjectProfile? project)
+    {
+        var all = _notes.Notes.Where(scope).ToList();
+        var important = all.Count(n => n.IsImportant);
+        SetTitle(title, all.Count == 0
+            ? (project is null ? "Общие заметки, не привязанные к проектам" : "Заметки, привязанные к проекту")
+            : $"{all.Count} {Plural(all.Count, "заметка", "заметки", "заметок")}" + (important > 0 ? $" · важных {important}" : ""));
+        SetHeaderActions(
+            project is null ? null : SecondaryAction("Импорт TXT", "upload", () => ManualImportTxtNotes(project)),
+            PrimaryAction("Новая заметка", "plus", () => AddNote(), "Alt+F1 — из любого окна"));
+        UseFixedContentLayout();
+
+        var root = new Grid();
+        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 320 });
+        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
+        var previewColumn = new ColumnDefinition { Width = new GridLength(1.15, GridUnitType.Star) };
+        root.ColumnDefinitions.Add(previewColumn);
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+        var list = new StackPanel { Margin = new Thickness(0, 0, 8, 8) };
+        var listScroll = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 0, -8, 0) };
+        Grid.SetRow(listScroll, 1);
+        root.Children.Add(listScroll);
+
+        var previewHost = new ContentControl { Focusable = false };
+        Grid.SetColumn(previewHost, 2);
+        Grid.SetRowSpan(previewHost, 2);
+        root.Children.Add(previewHost);
+        root.SizeChanged += (_, _) =>
+        {
+            var narrow = root.ActualWidth < 820;
+            previewColumn.Width = narrow ? new GridLength(0) : new GridLength(1.15, GridUnitType.Star);
+            root.ColumnDefinitions[1].Width = new GridLength(narrow ? 0 : 16);
+            previewHost.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+        };
+
+        WpfTextBox search = null!;
         void Render()
         {
             list.Children.Clear();
-            var notes = _notes.Notes
-                         .Where(n => n.WorkspaceId == project.Id)
-                         .OrderBy(n => n.Title, StringComparer.CurrentCultureIgnoreCase)
-                         .ToList();
-
-            if (notes.Count == 0)
+            var query = UiHelpers.EffectiveText(search);
+            IEnumerable<NoteItem> notes = all
+                .Where(n => _notesFilter != "important" || n.IsImportant)
+                .Where(n => string.IsNullOrWhiteSpace(query) ||
+                            n.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
+                            n.Tags.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
+                            n.Category.Contains(query, StringComparison.CurrentCultureIgnoreCase));
+            notes = _notesSort == "name"
+                ? notes.OrderBy(n => n.Title, StringComparer.CurrentCultureIgnoreCase)
+                : notes.OrderByDescending(n => n.UpdatedAt);
+            var items = notes.ToList();
+            if (items.Count == 0)
             {
-                list.Children.Add(CardText("Пусто", "Заметки проекта не найдены."));
-                return;
-            }
-
-            if (IsRaycastUi)
-            {
-                foreach (var note in notes)
-                    list.Children.Add(NoteRaycastRow(note));
+                list.Children.Add(all.Count == 0
+                    ? EmptyState("nav-notes", "Заметок пока нет", "Создайте первую — или нажмите Alt+F1 в любом окне Windows.",
+                        PrimaryAction("Новая заметка", "plus", () => AddNote()))
+                    : EmptyState("search", "Ничего не найдено", "Поиск идёт по заголовкам, категориям и тегам."));
             }
             else
             {
-                list.Children.Add(NoteTableHeader());
-                foreach (var note in notes)
-                    list.Children.Add(NoteCompactRow(note));
+                var pinned = items.Where(n => n.IsImportant && _notesFilter != "important").ToList();
+                var rest = _notesFilter == "important" ? items : items.Where(n => !n.IsImportant).ToList();
+                if (pinned.Count > 0)
+                {
+                    list.Children.Add(SectionHeader("Важные", pinned.Count, first: true));
+                    list.Children.Add(GroupPanel(pinned.Select(n => (UIElement)NoteRow(n, Select))));
+                }
+
+                if (rest.Count > 0)
+                {
+                    list.Children.Add(SectionHeader(_notesFilter == "important" ? "Важные" : "Все заметки", rest.Count, first: list.Children.Count == 0));
+                    list.Children.Add(GroupPanel(rest.Select(n => (UIElement)NoteRow(n, Select))));
+                }
             }
+
+            var selected = all.FirstOrDefault(n => n.Id == _selectedNoteId);
+            previewHost.Content = selected is null ? NotePreviewEmpty(all.Count) : NotePreview(selected);
         }
-        top.Children.Add(ActionButton("Новая заметка", () => AddNote()));
-        top.Children.Add(ActionButton("Импорт TXT", () => ManualImportTxtNotes(project), false));
-        DockPanel.SetDock(top, Dock.Top);
-        root.Children.Add(top);
+
+        void Select(NoteItem note)
+        {
+            _selectedNoteId = note.Id;
+            Render();
+        }
+
+        search = SearchBox("Поиск по заголовку, категории и тегам", Render);
+        var toolbar = Toolbar(search,
+            Segmented([
+                new SegmentItem("Все", _notesFilter == "all", () => { _notesFilter = "all"; RefreshNotesPage(project); }, Count: all.Count),
+                new SegmentItem("Важные", _notesFilter == "important", () => { _notesFilter = "important"; RefreshNotesPage(project); }, Count: important)
+            ], "Фильтр заметок"),
+            Segmented([
+                new SegmentItem("", _notesSort == "recent", () => { _notesSort = "recent"; RefreshNotesPage(project); }, Icon: "clock", Tooltip: "Сначала недавно изменённые"),
+                new SegmentItem("", _notesSort == "name", () => { _notesSort = "name"; RefreshNotesPage(project); }, Icon: "list", Tooltip: "По алфавиту")
+            ], "Сортировка"));
+        toolbar.Margin = new Thickness(0, 0, 0, 12);
+        root.Children.Add(toolbar);
         Render();
-        root.Children.Add(list);
         ContentHost.Content = root;
     }
+
+    private void RefreshNotesPage(ProjectProfile? project)
+    {
+        if (project is null) ShowNotes();
+        else ShowProjectNotes(project);
+    }
+
+    private Border NoteRow(NoteItem note, Action<NoteItem> select)
+    {
+        var tile = note.IsImportant
+            ? IconTile("zap", 36, "AccentSoftBgBrush", "AccentBrush")
+            : IconTile("file-text", 36);
+        var subtitle = $"Изменена {NoteWhen(note.UpdatedAt)}" + (string.IsNullOrWhiteSpace(note.Category) || note.Category == "Общее" ? "" : $"  ·  {note.Category}");
+        UIElement? meta = string.IsNullOrWhiteSpace(note.SourcePath) ? null : Chip("TXT");
+        var row = EntityRow(tile, string.IsNullOrWhiteSpace(note.Title) ? "(без заголовка)" : note.Title, subtitle, meta,
+            [
+                IconButton("open", () => ViewNote(note), "Открыть в окне", 28),
+                IconButton("edit", () => EditNote(note), "Изменить", 28),
+                RowOverflowButton(("Копировать текст", () => Copy(note.Text, $"Текст скопирован: {note.Title}")), ("Удалить", () => DeleteNote(note)))
+            ],
+            () => select(note),
+            () => ViewNote(note),
+            note.Id == _selectedNoteId);
+        row.ToolTip = "Щелчок — предпросмотр · двойной щелчок — открыть в окне";
+        return row;
+    }
+
+    private static string NoteWhen(DateTime when)
+    {
+        var days = (DateTime.Now.Date - when.Date).Days;
+        return days switch
+        {
+            0 => $"сегодня в {when:HH:mm}",
+            1 => $"вчера в {when:HH:mm}",
+            < 7 => $"{days} дн. назад",
+            _ => when.ToString("dd.MM.yyyy")
+        };
+    }
+
+    private FrameworkElement NotePreviewEmpty(int total) => new Border
+    {
+        Style = RequireStyle("Card"),
+        VerticalAlignment = VerticalAlignment.Stretch,
+        Child = EmptyState("eye-off", total == 0 ? "Здесь появится текст заметки" : "Заметка не выбрана",
+            "Текст показывается только после щелчка по заметке — удобно, если в заметках хранятся доступы.")
+    };
+
+    /// <summary>Предпросмотр выбранной заметки: заголовок, мета и текст; действия — в шапке панели.</summary>
+    private FrameworkElement NotePreview(NoteItem note)
+    {
+        var grid = new Grid();
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+        var head = new Grid { Margin = new Thickness(0, 0, 0, 12) };
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var titles = new StackPanel();
+        titles.Children.Add(new TextBlock
+        {
+            Text = string.IsNullOrWhiteSpace(note.Title) ? "(без заголовка)" : note.Title,
+            FontFamily = (System.Windows.Media.FontFamily)FindResource("DisplayFont"),
+            FontSize = 17,
+            FontWeight = FontWeights.SemiBold,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        });
+        var meta = MetaText($"Изменена {NoteWhen(note.UpdatedAt)}  ·  создана {note.CreatedAt:dd.MM.yyyy}");
+        meta.Margin = new Thickness(0, 4, 0, 0);
+        titles.Children.Add(meta);
+        head.Children.Add(titles);
+        var actions = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
+        actions.Children.Add(IconButton("copy", () => Copy(note.Text, $"Текст скопирован: {note.Title}"), "Копировать текст"));
+        actions.Children.Add(IconButton("open", () => ViewNote(note), "Открыть в окне"));
+        var edit = SecondaryAction("Изменить", "edit", () => EditNote(note));
+        edit.Margin = new Thickness(6, 0, 0, 0);
+        actions.Children.Add(edit);
+        Grid.SetColumn(actions, 1);
+        head.Children.Add(actions);
+        grid.Children.Add(head);
+
+        var body = new StackPanel();
+        UiHelpers.BuildNotePreview(body, note.Text);
+        var scroll = new ScrollViewer
+        {
+            Content = body,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Padding = new Thickness(0, 12, 4, 0),
+            BorderThickness = new Thickness(0, 1, 0, 0)
+        };
+        Grid.SetRow(scroll, 1);
+        var divider = new Border { Height = 1, VerticalAlignment = VerticalAlignment.Top };
+        divider.SetResourceReference(Border.BackgroundProperty, "HairlineBrush");
+        Grid.SetRow(divider, 1);
+        grid.Children.Add(scroll);
+        grid.Children.Add(divider);
+
+        return new Border { Style = RequireStyle("Card"), Padding = new Thickness(20), Child = grid };
+    }
+
     private void AddNote(bool forceCommon = false)
     {
         var contextProject = GetCreationContextProject(forceCommon);
@@ -272,57 +413,7 @@ public partial class MainWindow
         ("Обновлено", new GridLength(120)),
         ("Действия", GridLength.Auto));
 
-    private Border NoteRaycastRow(NoteItem note)
-    {
-        var title = note.IsImportant ? "! " + note.Title : note.Title;
-        var row = RaycastRowShell(allowTile: false);
-
-        var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        var left = new StackPanel();
-        left.Children.Add(new TextBlock
-        {
-            Text = title,
-            FontSize = 14,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = note.IsImportant
-                ? (WpfBrush)FindResource("WarnBrush")
-                : (WpfBrush)FindResource("TextBrush"),
-            TextTrimming = TextTrimming.CharacterEllipsis
-        });
-        left.Children.Add(new TextBlock
-        {
-            Text = $"Обновлено  ·  {note.UpdatedAt:dd.MM.yyyy HH:mm}",
-            FontSize = 11,
-            Foreground = (WpfBrush)FindResource("MutedBrush"),
-            Margin = new Thickness(0, 4, 0, 0)
-        });
-        Grid.SetColumn(left, 0);
-        grid.Children.Add(left);
-
-        var actions = new StackPanel
-        {
-            Orientation = System.Windows.Controls.Orientation.Horizontal,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(12, 0, 0, 0)
-        };
-        actions.Children.Add(CompactActionButton("Открыть", () => ViewNote(note)));
-        actions.Children.Add(RowOverflowButton(
-            ("Изменить", () => EditNote(note)),
-            ("Удалить", () => DeleteNote(note))));
-        Grid.SetColumn(actions, 1);
-        grid.Children.Add(actions);
-
-        row.Child = grid;
-        row.MouseLeftButtonUp += (_, e) =>
-        {
-            if (!IsInsideButton(e.OriginalSource as DependencyObject))
-                ViewNote(note);
-        };
-        return row;
-    }
+    private Border NoteRaycastRow(NoteItem note) => NoteRow(note, _ => ViewNote(note));
 
     private Border NoteCompactRow(NoteItem note)
     {

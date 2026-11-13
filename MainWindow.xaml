@@ -20,16 +20,22 @@
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome CaptionHeight="0" CornerRadius="8" GlassFrameThickness="0" ResizeBorderThickness="6" UseAeroCaptionButtons="False" />
     </shell:WindowChrome.WindowChrome>
-    <Border x:Name="RootChromeBorder" Background="{DynamicResource AppBgBrush}" BorderBrush="{DynamicResource BorderMainBrush}" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
+    <Border x:Name="RootChromeBorder" Background="{DynamicResource AppBgBrush}" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
+        <!--
+            WideS 2.1 — новая компоновка окна:
+            слева во всю высоту — боковая панель (бренд, поиск, разделы, быстрые подключения, плеер, инструменты);
+            справа — шапка страницы (навигация, заголовок + подзаголовок, действия страницы, кнопки окна) и содержимое.
+            Отдельной полосы заголовка на всю ширину больше нет.
+        -->
         <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition x:Name="TitleBarRow" Height="40" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="SidebarColumn" Width="236" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
 
             <!-- Ambient glow / rays — только тема Raycast -->
             <Grid x:Name="AmbientGlowLayer"
-                  Grid.RowSpan="2"
+                  Grid.ColumnSpan="2"
                   IsHitTestVisible="False"
                   Visibility="Collapsed"
                   ClipToBounds="True"
@@ -194,203 +200,218 @@
                     </Ellipse>
                 </Grid>
             </Grid>
-
-            <!-- TITLEBAR -->
-            <Border x:Name="TitleBarBorder"
-                    Grid.Row="0"
+            <!-- ===== БОКОВАЯ ПАНЕЛЬ ===== -->
+            <Border x:Name="SidebarChromeBorder" Grid.Column="0"
                     Background="{DynamicResource SidebarBrush}"
-                    BorderBrush="{DynamicResource BorderSubtleBrush}"
-                    BorderThickness="0,0,0,1"
-                    CornerRadius="7,7,0,0"
-                    MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <!-- Плеер занимает только свободное место между заголовком и кнопками — не наезжает на них. -->
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
+                    BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,1,0" ClipToBounds="True">
+                <Grid x:Name="SidebarInnerGrid" Margin="12,0,12,12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="56" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
 
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,8,0"
-                                HorizontalAlignment="Left">
-                        <Image Source="Assets/WideS.png" Width="18" Height="18" Margin="0,0,10,0" />
-                        <Button x:Name="BackButton" AutomationProperties.Name="Назад" Width="30" Height="28" Style="{StaticResource WindowButton}" ToolTip="Назад (Alt+←)" Click="Back_Click" />
-                        <Button x:Name="ForwardButton" AutomationProperties.Name="Вперёд" Width="30" Height="28" Style="{StaticResource WindowButton}" ToolTip="Вперёд (Alt+→)" Click="Forward_Click" Margin="2,0,0,0" />
-                        <TextBlock x:Name="PageTitle" Text="Проекты" FontSize="{StaticResource FontSizeTitle}" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"
-                                   Margin="12,0,0,1" TextTrimming="CharacterEllipsis" MaxWidth="320" />
-                    </StackPanel>
-
-                    <!-- Мини-плеер по центру titlebar -->
-                    <Border x:Name="NowPlayingPanel"
-                            Grid.Column="1"
-                            Background="{DynamicResource AccentSoftBgBrush}"
-                            BorderBrush="{DynamicResource AccentBorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="7"
-                            Padding="6,3"
-                            Margin="6,0"
-                            HorizontalAlignment="Center"
-                            VerticalAlignment="Center"
-                            ClipToBounds="True"
-                            Visibility="Collapsed"
-                            MouseLeftButtonDown="NowPlayingPanel_MouseLeftButtonDown">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Image x:Name="NpAlbumArt" Width="26" Height="26"
-                                   Margin="0,0,8,0" Stretch="UniformToFill" Visibility="Collapsed"
-                                   VerticalAlignment="Center" />
-                            <StackPanel x:Name="NpContentPanel" VerticalAlignment="Center" Margin="0,0,8,0" MaxWidth="160">
-                                <TextBlock x:Name="NpSource" Visibility="Collapsed" />
-                                <StackPanel x:Name="NpSourceRow" Visibility="Collapsed" />
-                                <TextBlock x:Name="NpTitle" Text="" FontSize="11" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock x:Name="NpArtist" Text="" FontSize="9"
-                                           Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
-                            </StackPanel>
-                            <StackPanel x:Name="NpControls" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button x:Name="NpPrev" Width="28" Height="26" Style="{StaticResource WindowButton}"
-                                        Margin="0,0,2,0" ToolTip="Предыдущий" Click="NpPrev_Click" />
-                                <Button x:Name="NpPlay" Width="32" Height="26" Style="{StaticResource WindowButton}"
-                                        ToolTip="Пауза / Играть" Click="NpPlay_Click" />
-                                <Button x:Name="NpNext" Width="28" Height="26" Style="{StaticResource WindowButton}"
-                                        Margin="2,0,0,0" ToolTip="Следующий" Click="NpNext_Click" />
+                    <!-- Бренд: за него можно перетаскивать окно, двойной щелчок — развернуть. -->
+                    <Grid x:Name="SidebarBrandRow" Grid.Row="0" Background="Transparent" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                        <StackPanel x:Name="BrandPanel" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0">
+                            <Border Width="28" Height="28" CornerRadius="8" Background="{DynamicResource AccentSoftBgBrush}"
+                                    BorderBrush="{DynamicResource AccentBorderBrush}" BorderThickness="1">
+                                <Border.Effect>
+                                    <DropShadowEffect Color="#E11D2E" BlurRadius="16" ShadowDepth="0" Opacity="0.55" />
+                                </Border.Effect>
+                                <Image Source="Assets/WideS.png" Width="16" Height="16" />
+                            </Border>
+                            <StackPanel x:Name="BrandText" Margin="10,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="WideS" FontFamily="{StaticResource DisplayFont}" FontSize="15" FontWeight="SemiBold" />
+                                <TextBlock x:Name="BrandVersionText" Text="рабочее место" FontSize="11" Foreground="{DynamicResource SubtleBrush}" Margin="0,-1,0,0" />
                             </StackPanel>
                         </StackPanel>
-                    </Border>
+                    </Grid>
 
-                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0"
-                                HorizontalAlignment="Right">
-                        <Border x:Name="ActiveTaskPill"
-                                Visibility="Collapsed"
-                                Background="{DynamicResource AccentSoftBgBrush}"
-                                BorderBrush="{DynamicResource AccentBorderBrush}"
-                                BorderThickness="1"
-                                CornerRadius="6"
-                                Padding="8,3"
-                                Margin="0,0,10,0"
-                                VerticalAlignment="Center"
-                                Cursor="Hand"
-                                MouseLeftButtonDown="ActiveTaskPill_MouseLeftButtonDown"
-                                MouseLeftButtonUp="ActiveTaskPill_Click">
-                            <TextBlock x:Name="ActiveTaskPillText"
-                                       FontSize="11"
-                                       FontWeight="SemiBold"
-                                       Foreground="{DynamicResource AccentBrush}"
-                                       TextTrimming="CharacterEllipsis"
-                                       MaxWidth="180" />
-                        </Border>
-                        <!-- Веб-инструменты: только в разделах Мессенджеры / Музыка / TikTok / Манга. -->
-                        <StackPanel x:Name="WebToolsPanel" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
-                            <Button x:Name="WebZoomOutButton" AutomationProperties.Name="Мельче" Style="{StaticResource TitleIconButton}"
-                                    ToolTip="Мельче (Ctrl + колесо мыши)" Click="WebZoomOut_Click" />
-                            <TextBlock x:Name="WebZoomText" Text="100%" FontSize="11" MinWidth="36" TextAlignment="Center"
-                                       VerticalAlignment="Center" Cursor="Hand" ToolTip="Сбросить масштаб"
-                                       Foreground="{DynamicResource MutedBrush}" MouseLeftButtonUp="WebZoomReset_Click" />
-                            <Button x:Name="WebZoomInButton" AutomationProperties.Name="Крупнее" Style="{StaticResource TitleIconButton}"
-                                    ToolTip="Крупнее (Ctrl + колесо мыши)" Click="WebZoomIn_Click" />
-                            <Button x:Name="WebHomeButton" AutomationProperties.Name="Домой" Style="{StaticResource TitleIconButton}"
-                                    ToolTip="Домашняя страница сервиса" Click="WebHome_Click" />
-                            <Button x:Name="WebReloadButton" AutomationProperties.Name="Обновить" Style="{StaticResource TitleIconButton}"
-                                    ToolTip="Обновить страницу" Click="WebReload_Click" />
-                            <Button x:Name="WebReaderButton" AutomationProperties.Name="Режим чтения" Style="{StaticResource TitleIconButton}"
-                                    ToolTip="Режим чтения (F11)" Click="WebReader_Click" Visibility="Collapsed" />
-                            <Border Width="1" Height="16" Margin="8,0" Background="{DynamicResource MutedBrush}" Opacity="0.18" />
-                        </StackPanel>
-                        <!-- Главный быстрый вход: поиск по всему и подключение к серверу по имени (Ctrl+K работает из любого окна). -->
-                        <Button x:Name="GlobalSearchButton" AutomationProperties.Name="Поиск и подключение" Style="{StaticResource CommandPillButton}"
-                                ToolTip="Найти проект, заметку, задачу или сервер — Enter подключает (Ctrl+K из любого окна)" Click="GlobalSearch_Click">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <ContentControl x:Name="GlobalSearchIcon" Width="14" Height="14" VerticalAlignment="Center" Focusable="False" />
-                                <TextBlock x:Name="GlobalSearchLabel" Text="Поиск, серверы" Margin="8,0,0,0" FontSize="{StaticResource FontSizeSmall}"
-                                           Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
-                                <Border Style="{StaticResource KeyHint}">
-                                    <TextBlock Text="Ctrl K" FontSize="10" Foreground="{DynamicResource SubtleBrush}" />
-                                </Border>
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="DockToggleButton" AutomationProperties.Name="Плавающая панель" Style="{StaticResource TitleIconButton}"
-                                ToolTip="Плавающая панель: избранные серверы в один клик (Ctrl+Alt+Space)" Click="DockToggle_Click" />
-                        <Grid Width="34" Height="30" Margin="1,0">
-                            <Button x:Name="JournalButton" AutomationProperties.Name="Журнал" Style="{StaticResource TitleIconButton}" Margin="0"
-                                    ToolTip="Журнал действий" Click="Journal_Click" />
-                            <!-- Счётчик нейтральный; красным становится, только если в журнале есть ошибки. -->
-                            <Border x:Name="JournalBadge"
-                                    HorizontalAlignment="Right" VerticalAlignment="Top"
-                                    Margin="0,1,1,0"
-                                    Background="{DynamicResource ElevatedBgBrush}"
-                                    CornerRadius="6" MinWidth="12" Height="12" Padding="3,0"
-                                    Visibility="Collapsed"
-                                    IsHitTestVisible="False">
-                                <TextBlock x:Name="JournalBadgeText" FontSize="8" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource MutedBrush}"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <!-- Поиск по всему (Ctrl+K работает из любого окна). -->
+                    <Button x:Name="GlobalSearchButton" Grid.Row="1" Margin="0,0,0,8"
+                            AutomationProperties.Name="Поиск и подключение" Style="{StaticResource CommandPillButton}"
+                            ToolTip="Проекты, заметки, задачи и серверы — Enter подключает (Ctrl+K из любого окна)" Click="GlobalSearch_Click">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ContentControl x:Name="GlobalSearchIcon" Width="16" Height="16" VerticalAlignment="Center" Focusable="False" />
+                            <TextBlock x:Name="GlobalSearchLabel" Grid.Column="1" Text="Поиск" Margin="8,0,0,0" FontSize="13"
+                                       Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                            <Border x:Name="GlobalSearchKeyHint" Grid.Column="2" Style="{StaticResource KeyHint}">
+                                <TextBlock Text="Ctrl K" FontSize="10.5" Foreground="{DynamicResource SubtleBrush}" />
                             </Border>
                         </Grid>
-                        <Border Width="1" Height="16" Margin="8,0" Background="{DynamicResource MutedBrush}" Opacity="0.18" />
-                        <Button x:Name="MinimizeButton" AutomationProperties.Name="Свернуть" Width="40" Height="30" Style="{StaticResource WindowButton}"
-                                ToolTip="Свернуть" Click="Minimize_Click" />
-                        <Button x:Name="MaximizeButton" AutomationProperties.Name="Развернуть" Width="40" Height="30" Style="{StaticResource WindowButton}"
-                                ToolTip="Развернуть" Click="Maximize_Click" />
-                        <Button x:Name="CloseButton" AutomationProperties.Name="Скрыть в трей" Width="40" Height="30" Margin="2,0,0,0" Style="{StaticResource DialogCloseButton}"
-                                ToolTip="Скрыть в трей (выход — через значок в трее)" Click="CloseWindow_Click" />
-                    </StackPanel>
+                    </Button>
+
+                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,0,-8,0" Padding="0,0,8,0">
+                        <StackPanel>
+                            <StackPanel x:Name="NavPanel" />
+                            <!-- Быстрые подключения: избранные серверы в один щелчок (скрыто в узкой панели). -->
+                            <StackPanel x:Name="QuickConnectPanel" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- Мини-плеер: что играет сейчас (браузер, Spotify и т. п.). -->
+                    <Border x:Name="NowPlayingPanel" Grid.Row="3"
+                            Background="{DynamicResource SurfaceRaisedBrush}" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
+                            CornerRadius="10" Padding="8" Margin="0,8,0,0" ClipToBounds="True" Visibility="Collapsed" Cursor="Hand"
+                            MouseLeftButtonDown="NowPlayingPanel_MouseLeftButtonDown">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Border x:Name="NpArtFrame" Width="36" Height="36" CornerRadius="6" Background="{DynamicResource SurfacePressedBrush}" ClipToBounds="True" Margin="0,0,10,0">
+                                <Grid>
+                                    <ContentControl x:Name="NpArtPlaceholder" Width="16" Height="16" Focusable="False" />
+                                    <Image x:Name="NpAlbumArt" Stretch="UniformToFill" Visibility="Collapsed" />
+                                </Grid>
+                            </Border>
+                            <StackPanel x:Name="NpContentPanel" Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock x:Name="NpSource" Visibility="Collapsed" />
+                                <StackPanel x:Name="NpSourceRow" Visibility="Collapsed" />
+                                <TextBlock x:Name="NpTitle" Text="" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="NpArtist" Text="" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <StackPanel x:Name="NpControls" Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,6,0,0">
+                                <Button x:Name="NpPrev" AutomationProperties.Name="Предыдущий" Style="{StaticResource IconButtonSmall}" ToolTip="Предыдущий" Click="NpPrev_Click" />
+                                <Button x:Name="NpPlay" AutomationProperties.Name="Пауза или воспроизведение" Style="{StaticResource IconButtonSmall}" Width="36" Margin="6,0" ToolTip="Пауза / Играть" Click="NpPlay_Click" />
+                                <Button x:Name="NpNext" AutomationProperties.Name="Следующий" Style="{StaticResource IconButtonSmall}" ToolTip="Следующий" Click="NpNext_Click" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Низ панели: Настройки + инструменты (Dock, Журнал). -->
+                    <Grid x:Name="SidebarFooterGrid" Grid.Row="4" Margin="0,8,0,0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel x:Name="NavBottomPanel" />
+                        <StackPanel x:Name="SidebarToolsPanel" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,0,0">
+                            <Button x:Name="DockToggleButton" AutomationProperties.Name="Плавающая панель" Style="{StaticResource IconButton}"
+                                    ToolTip="Плавающая панель Dock (Ctrl+Alt+Space)" Click="DockToggle_Click" />
+                            <Grid Width="32" Height="32" Margin="2,0,0,0">
+                                <Button x:Name="JournalButton" AutomationProperties.Name="Журнал" Style="{StaticResource IconButton}"
+                                        ToolTip="Журнал действий" Click="Journal_Click" />
+                                <!-- Нейтральный счётчик; красный — только если в журнале есть ошибки. -->
+                                <Border x:Name="JournalBadge" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,2,1,0"
+                                        Background="{DynamicResource ElevatedBgBrush}" CornerRadius="7" MinWidth="14" Height="14" Padding="3,0"
+                                        Visibility="Collapsed" IsHitTestVisible="False">
+                                    <TextBlock x:Name="JournalBadgeText" FontSize="9" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                            </Grid>
+                        </StackPanel>
+                    </Grid>
                 </Grid>
             </Border>
 
-            <!-- MAIN AREA -->
-            <Grid Grid.Row="1">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition x:Name="SidebarColumn" Width="220" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
+            <!-- ===== ОБЛАСТЬ СТРАНИЦЫ ===== -->
+            <Grid x:Name="ContentChromeGrid" Grid.Column="1" Background="Transparent">
+                <Grid.RowDefinitions>
+                    <RowDefinition x:Name="TitleBarRow" Height="56" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
 
-                <!-- SIDEBAR -->
-                <Border x:Name="SidebarChromeBorder"
-                        Grid.Column="0"
-                        Background="{DynamicResource SidebarBrush}"
-                        BorderBrush="{DynamicResource BorderSubtleBrush}"
-                        BorderThickness="0,0,1,0"
-                        ClipToBounds="True">
-                    <Grid x:Name="SidebarInnerGrid" Margin="12,14,12,12">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="*" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
+                <!-- Шапка страницы: перетаскивает окно; кнопки окна прижаты к правому верхнему углу. -->
+                <Border x:Name="TitleBarBorder" Grid.Row="0" Background="Transparent" CornerRadius="0,7,0,0"
+                        MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
 
-                        <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                                      Background="Transparent">
-                            <StackPanel>
-                                <StackPanel x:Name="NavPanel" />
+                        <!-- Назад / вперёд — одна капсула. -->
+                        <Border Style="{StaticResource SegmentHost}" Margin="20,0,12,0">
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="BackButton" AutomationProperties.Name="Назад" Style="{StaticResource SegmentButton}" Width="28" Padding="0"
+                                        ToolTip="Назад (Alt+←)" Click="Back_Click" />
+                                <Button x:Name="ForwardButton" AutomationProperties.Name="Вперёд" Style="{StaticResource SegmentButton}" Width="28" Padding="0"
+                                        ToolTip="Вперёд (Alt+→)" Click="Forward_Click" />
                             </StackPanel>
-                        </ScrollViewer>
+                        </Border>
 
-                        <StackPanel Grid.Row="1">
-                            <!-- «Настройки» закреплены внизу боковой панели. -->
-                            <StackPanel x:Name="NavBottomPanel" Margin="0,6,0,6" />
-                            <Border x:Name="SidebarFooterPanel" Background="{DynamicResource SidebarFooterBgBrush}" BorderBrush="{DynamicResource BorderMainBrush}" BorderThickness="1"
-                                    CornerRadius="8" Padding="10,7" Margin="0,0,0,2" Visibility="Collapsed">
-                                <TextBlock Text="Локально · защищено DPAPI" FontSize="10"
-                                           Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock x:Name="PageTitle" Text="Проекты" Style="{StaticResource PageTitleText}" FontSize="18" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="PageSubtitle" Text="" FontSize="12" Foreground="{DynamicResource SubtleBrush}" TextTrimming="CharacterEllipsis"
+                                       Margin="0,1,0,0" Visibility="Collapsed" />
+                        </StackPanel>
+
+                        <!-- Действия страницы: главная кнопка, вкладки мессенджеров, масштаб веб-страниц, задача в работе. -->
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                            <Border x:Name="ActiveTaskPill" Visibility="Collapsed" Background="{DynamicResource AccentSoftBgBrush}"
+                                    BorderBrush="{DynamicResource AccentBorderBrush}" BorderThickness="1" CornerRadius="16" Padding="10,0" Height="32"
+                                    Margin="0,0,8,0" VerticalAlignment="Center" Cursor="Hand"
+                                    MouseLeftButtonDown="ActiveTaskPill_MouseLeftButtonDown" MouseLeftButtonUp="ActiveTaskPill_Click">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Ellipse Width="7" Height="7" Fill="{DynamicResource AccentBrush}" Margin="0,0,8,0" VerticalAlignment="Center">
+                                        <Ellipse.Effect><DropShadowEffect Color="#E11D2E" BlurRadius="8" ShadowDepth="0" Opacity="1" /></Ellipse.Effect>
+                                    </Ellipse>
+                                    <TextBlock x:Name="ActiveTaskPillText" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis" MaxWidth="200" />
+                                </StackPanel>
                             </Border>
+                            <StackPanel x:Name="HeaderActionsPanel" Orientation="Horizontal" VerticalAlignment="Center" />
+                            <StackPanel x:Name="WebToolsPanel" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed" Margin="8,0,0,0">
+                                <Border Style="{StaticResource SegmentHost}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button x:Name="WebZoomOutButton" AutomationProperties.Name="Мельче" Style="{StaticResource SegmentButton}" Width="28" Padding="0"
+                                                ToolTip="Мельче (Ctrl + колесо мыши)" Click="WebZoomOut_Click" />
+                                        <TextBlock x:Name="WebZoomText" Text="100%" FontSize="12" MinWidth="40" TextAlignment="Center" VerticalAlignment="Center"
+                                                   Cursor="Hand" ToolTip="Сбросить масштаб" Foreground="{DynamicResource MutedBrush}" MouseLeftButtonUp="WebZoomReset_Click" />
+                                        <Button x:Name="WebZoomInButton" AutomationProperties.Name="Крупнее" Style="{StaticResource SegmentButton}" Width="28" Padding="0"
+                                                ToolTip="Крупнее (Ctrl + колесо мыши)" Click="WebZoomIn_Click" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource SegmentHost}" Margin="6,0,0,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button x:Name="WebHomeButton" AutomationProperties.Name="Домой" Style="{StaticResource SegmentButton}" Width="28" Padding="0"
+                                                ToolTip="Домашняя страница сервиса" Click="WebHome_Click" />
+                                        <Button x:Name="WebReloadButton" AutomationProperties.Name="Обновить" Style="{StaticResource SegmentButton}" Width="28" Padding="0"
+                                                ToolTip="Обновить страницу" Click="WebReload_Click" />
+                                        <Button x:Name="WebReaderButton" AutomationProperties.Name="Режим чтения" Style="{StaticResource SegmentButton}" Width="28" Padding="0"
+                                                ToolTip="Режим чтения (F11)" Click="WebReader_Click" Visibility="Collapsed" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Top">
+                            <Button x:Name="MinimizeButton" AutomationProperties.Name="Свернуть" Style="{StaticResource CaptionButton}" ToolTip="Свернуть" Click="Minimize_Click" />
+                            <Button x:Name="MaximizeButton" AutomationProperties.Name="Развернуть" Style="{StaticResource CaptionButton}" ToolTip="Развернуть" Click="Maximize_Click" />
+                            <Button x:Name="CloseButton" AutomationProperties.Name="Скрыть в трей" Style="{StaticResource CaptionCloseButton}"
+                                    ToolTip="Скрыть в трей (выход — через значок в трее)" Click="CloseWindow_Click" />
                         </StackPanel>
                     </Grid>
                 </Border>
 
-                <!-- RIGHT CONTENT -->
-                <Grid x:Name="ContentChromeGrid" Grid.Column="1" Background="Transparent">
-                    <ScrollViewer x:Name="ContentScrollViewer" VerticalScrollBarVisibility="Auto" Padding="24,16,24,18"
-                                  Background="Transparent">
-                        <ContentControl x:Name="ContentHost" Background="Transparent" />
-                    </ScrollViewer>
-                    <!-- Мессенджеры загружаются здесь в фоне при запуске, чтобы счётчики непрочитанных и уведомления
-                         работали без открытия раздела. При показе раздела вид переносится в ContentHost. -->
-                    <Grid x:Name="WebPreloadHost" Visibility="Hidden" IsHitTestVisible="False" Width="800" Height="600"
-                          HorizontalAlignment="Left" VerticalAlignment="Top" />
-                    <!-- Скрытый буфер журнала (UI — кнопка в titlebar) -->
-                    <TextBox x:Name="LogBox" IsReadOnly="True" BorderThickness="0" Width="0" Height="0"
-                             Opacity="0" IsHitTestVisible="False" Focusable="False"
-                             HorizontalAlignment="Left" VerticalAlignment="Top" />
-                </Grid>
+                <ScrollViewer x:Name="ContentScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="24,4,24,24" Background="Transparent">
+                    <ContentControl x:Name="ContentHost" Background="Transparent" Focusable="False" />
+                </ScrollViewer>
+                <!-- Мессенджеры загружаются здесь в фоне, чтобы счётчики и уведомления работали без открытия раздела. -->
+                <Grid x:Name="WebPreloadHost" Grid.Row="1" Visibility="Hidden" IsHitTestVisible="False" Width="800" Height="600"
+                      HorizontalAlignment="Left" VerticalAlignment="Top" />
+                <!-- Скрытый буфер журнала (просмотр — кнопка «Журнал» внизу боковой панели). -->
+                <TextBox x:Name="LogBox" Grid.Row="1" IsReadOnly="True" BorderThickness="0" Width="0" Height="0" Opacity="0" IsHitTestVisible="False"
+                         Focusable="False" HorizontalAlignment="Left" VerticalAlignment="Top" />
             </Grid>
         </Grid>
     </Border>

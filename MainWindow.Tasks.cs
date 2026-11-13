@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
@@ -17,80 +17,162 @@ namespace DevCockpit;
 
 public partial class MainWindow
 {
+    private string _taskQuery = "";
+
     private void ShowTasks()
     {
         EnterView("tasks");
         _viewScope = "tasks";
-        SetTitle("Задачи", "Все задачи с датами и напоминаниями");
-        var root = new DockPanel();
-        var toolbar = UiHelpers.ToolbarRow();
-        var list = new StackPanel { Margin = new Thickness(0) };
+        var all = _tasks.Tasks;
+        bool Running(TaskItem t) => !t.IsDone && (IsTaskRunning(t) || IsTaskPaused(t));
+        bool Planned(TaskItem t) => !t.IsDone && !IsTaskRunning(t) && !IsTaskPaused(t);
+        var runningCount = all.Count(Running);
+        var plannedCount = all.Count(Planned);
+        var doneCount = all.Count(t => t.IsDone);
+        var overdue = all.Count(t => Planned(t) && t.StartAt.Year > 2000 && t.StartAt < DateTime.Now);
+        SetTitle("Задачи", overdue > 0
+            ? $"{plannedCount + runningCount} активных · {overdue} просрочено"
+            : $"{plannedCount + runningCount} активных · {doneCount} выполнено");
+        SetHeaderActions(PrimaryAction("Новая задача", "plus", () => AddTask(), "Новая задача (Alt+F2)"));
+        UseFixedContentLayout();
+
+        var root = new Grid();
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        var list = new StackPanel { Margin = new Thickness(0, 0, 8, 8) };
+        var scroll = new ScrollViewer
+        {
+            Content = list,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Margin = new Thickness(0, 0, -8, 0)
+        };
+        Grid.SetRow(scroll, 1);
+
+        WpfTextBox search = null!;
+        search = SearchBox("Поиск задач по названию и описанию…", () =>
+        {
+            _taskQuery = search.Text;
+            Render();
+        });
+        search.Text = _taskQuery;
+        void Tab(string tab) { _taskTab = tab; ShowTasks(); }
+        var toolbar = Toolbar(search, Segmented(
+        [
+            new SegmentItem("Все", _taskTab == "Все", () => Tab("Все"), Count: all.Count),
+            new SegmentItem("В работе", _taskTab == "В работе", () => Tab("В работе"), "play", runningCount),
+            new SegmentItem("Запланировано", _taskTab == "Запланировано", () => Tab("Запланировано"), "calendar", plannedCount),
+            new SegmentItem("Выполнено", _taskTab == "Выполнено", () => Tab("Выполнено"), "circle-check", doneCount)
+        ], "Фильтр задач"));
+        root.Children.Add(toolbar);
+        root.Children.Add(scroll);
 
         void Render()
         {
             list.Children.Clear();
-            var tasks = _tasks.Tasks
+            var query = search.Text.Trim();
+            var tasks = all
                 .Where(t => _taskTab switch
                 {
-                    "В работе" => !t.IsDone && (IsTaskRunning(t) || IsTaskPaused(t)),
-                    "Запланировано" => !t.IsDone && !IsTaskRunning(t) && !IsTaskPaused(t),
+                    "В работе" => Running(t),
+                    "Запланировано" => Planned(t),
                     "Выполнено" => t.IsDone,
                     _ => true
                 })
-                .OrderBy(t => t.IsDone)
-                .ThenByDescending(t => t.StartAt)
+                .Where(t => query.Length == 0 ||
+                            t.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                            t.Description.Contains(query, StringComparison.OrdinalIgnoreCase))
                 .ToList();
 
             if (tasks.Count == 0)
             {
-                list.Children.Add(UiHelpers.EmptyState("Задач нет", "В этой категории пока нет задач.", "Новая задача", () => AddTask()));
+                list.Children.Add(query.Length > 0
+                    ? EmptyState("search", "Ничего не найдено", $"Нет задач по запросу «{query}».")
+                    : EmptyState("nav-tasks", _taskTab == "Выполнено" ? "Выполненных пока нет" : "Задач нет",
+                        "Создайте задачу кнопкой справа сверху или Alt+F2 из любого окна.",
+                        PrimaryAction("Новая задача", "plus", () => AddTask())));
                 return;
             }
 
-            if (IsRaycastUi)
+            void Section(string title, IEnumerable<TaskItem> items)
             {
-                foreach (var task in tasks)
-                {
-                    list.Children.Add(TaskRaycastRow(task));
-                }
+                var rows = items.Select(TaskRow).Cast<UIElement>().ToList();
+                if (rows.Count == 0) return;
+                list.Children.Add(SectionHeader(title, rows.Count, first: list.Children.Count == 0));
+                list.Children.Add(GroupPanel(rows, 48));
             }
-            else
-            {
-                list.Children.Add(TaskTableHeader());
-                foreach (var task in tasks)
-                {
-                    list.Children.Add(TaskCompactRow(task));
-                }
-            }
+
+            Section("В работе", tasks.Where(Running).OrderByDescending(t => t.WorkStartedAt));
+            Section("Просрочено", tasks.Where(t => Planned(t) && t.StartAt.Year > 2000 && t.StartAt < DateTime.Now).OrderBy(t => t.StartAt));
+            Section("Запланировано", tasks.Where(t => Planned(t) && !(t.StartAt.Year > 2000 && t.StartAt < DateTime.Now)).OrderBy(t => t.StartAt.Year <= 2000 ? DateTime.MaxValue : t.StartAt));
+            Section("Выполнено", tasks.Where(t => t.IsDone).OrderByDescending(t => t.StartAt));
         }
 
-        toolbar.Children.Add(ActionButton("Новая задача", () => AddTask()));
-        if (IsRaycastUi)
-        {
-            toolbar.Children.Add(ToolbarGap(10));
-        }
-
-        foreach (var tab in new[] { "Все", "В работе", "Запланировано", "Выполнено" })
-        {
-            toolbar.Children.Add(FilterButton(tab, _taskTab == tab, () =>
-            {
-                _taskTab = tab;
-                ShowTasks();
-            }));
-        }
-
-        var toolbarShell = new Border
-        {
-            Style = (Style)FindResource("SectionToolbar"),
-            Child = toolbar
-        };
-
-        DockPanel.SetDock(toolbarShell, Dock.Top);
-        root.Children.Add(toolbarShell);
         Render();
-        root.Children.Add(list);
         ContentHost.Content = root;
     }
+
+    private static string TaskWhen(TaskItem task)
+    {
+        if (task.StartAt.Year <= 2000) return "Без даты";
+        var d = task.StartAt;
+        var day = d.Date == DateTime.Today ? "Сегодня"
+            : d.Date == DateTime.Today.AddDays(1) ? "Завтра"
+            : d.Date == DateTime.Today.AddDays(-1) ? "Вчера"
+            : d.ToString(d.Year == DateTime.Today.Year ? "d MMM" : "d MMM yyyy");
+        return $"{day}, {d:HH:mm}";
+    }
+
+    /// <summary>Строка задачи 2.1: кружок «выполнить» | название + когда | статус | действия при наведении.</summary>
+    private Border TaskRow(TaskItem task)
+    {
+        var running = IsTaskRunning(task);
+        var paused = IsTaskPaused(task);
+
+        // Кружок слева — отметить выполненной (или вернуть). Цвет обводки — важность.
+        var circle = new System.Windows.Shapes.Ellipse { Width = 18, Height = 18, StrokeThickness = 1.5 };
+        circle.Stroke = ImportanceBrush(task.Importance);
+        UIElement toggleContent = task.IsDone ? UiIconFactory.Create("circle-check", 20, "AccentBrush") : circle;
+        var toggle = new WpfButton
+        {
+            Content = toggleContent,
+            Style = RequireStyle("IconButtonSmall"),
+            ToolTip = task.IsDone ? "Вернуть в работу" : "Отметить выполненной"
+        };
+        System.Windows.Automation.AutomationProperties.SetName(toggle, task.IsDone ? "Вернуть задачу" : "Выполнить задачу");
+        toggle.Click += (_, _) =>
+        {
+            if (task.IsDone) RestoreTask(task);
+            else CompleteTaskWithRecurrence(task);
+        };
+        var leading = new Border { Child = toggle, Width = 28 };
+
+        UIElement? meta = null;
+        if (running) meta = Chip($"В работе · {FormatTaskDuration(task.WorkStartedAt)}", "AccentBrush", "AccentSoftBgBrush");
+        else if (paused) meta = Chip("На паузе");
+        else if (!task.IsDone && task.StartAt.Year > 2000 && task.StartAt < DateTime.Now) meta = Chip("Просрочено", "DangerTextBrush");
+        else if (!string.Equals(task.Recurrence, "None", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(task.Recurrence)) meta = Chip("Повтор");
+
+        var actions = new List<UIElement>();
+        if (!task.IsDone)
+        {
+            actions.Add(running
+                ? IconButton("pause", () => PauseTask(task), "Пауза", 28)
+                : IconButton("play", () => StartTask(task, openEditor: false), paused ? "Продолжить" : "Начать", 28));
+        }
+
+        actions.Add(IconButton("edit", () => EditTask(task), "Изменить", 28));
+        actions.Add(RowOverflowButton(
+            task.IsDone
+                ? [("Вернуть", () => RestoreTask(task)), ("Изменить", () => EditTask(task)), ("Удалить", () => DeleteTask(task))]
+                : [("Готово", () => CompleteTaskWithRecurrence(task)), ("Изменить", () => EditTask(task)), ("В архив", () => ArchiveTask(task)), ("Удалить", () => DeleteTask(task))]));
+
+        var subtitle = TaskWhen(task) + (string.IsNullOrWhiteSpace(task.Description) ? "" : "  ·  " + task.Description.Replace('\n', ' ').Trim());
+        var row = EntityRow(leading, task.Title, subtitle, meta, actions, () => EditTask(task), selected: running);
+        if (task.IsDone) row.Opacity = 0.62;
+        return row;
+    }
+
     private void AddTask(bool forceCommon = false)
     {
         var win = new TaskEditorWindow(null) { Owner = this };
@@ -417,30 +499,57 @@ public partial class MainWindow
     {
         var button = new WpfButton
         {
-            Content = MakeIcon("more", 14),
-            Style = (Style)FindResource("WindowButton"),
-            Width = 30,
-            Height = 28,
+            Content = UiIconFactory.CreateInherit("more", 14),
+            Style = RequireStyle("IconButtonSmall"),
             Margin = new Thickness(2, 0, 0, 0),
-            ToolTip = "Ещё действия",
-            Cursor = System.Windows.Input.Cursors.Hand
+            ToolTip = "Ещё действия"
         };
+        System.Windows.Automation.AutomationProperties.SetName(button, "Ещё действия");
 
+        // Меню 2.1: у каждого пункта иконка из общего набора; удаление — красным и отделено линией.
         var menu = new ContextMenu();
         foreach (var (label, run) in items)
         {
-            var item = new MenuItem { Header = label };
-            item.Click += (_, _) => run();
-            menu.Items.Add(item);
+            var danger = label.StartsWith("Удалить", StringComparison.OrdinalIgnoreCase) || label.StartsWith("Удалить", StringComparison.CurrentCultureIgnoreCase);
+            if (danger && menu.Items.Count > 0) menu.Items.Add(new Separator());
+            menu.Items.Add(MenuEntry(label, MenuIconFor(label), run, danger: danger));
         }
 
         button.Click += (_, e) =>
         {
             e.Handled = true;
             menu.PlacementTarget = button;
+            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
             menu.IsOpen = true;
         };
         return button;
+    }
+
+    /// <summary>Иконка пункта меню по смыслу подписи — один словарь на всё приложение.</summary>
+    private static string? MenuIconFor(string label)
+    {
+        var l = label.ToLowerInvariant();
+        if (l.StartsWith("подключ")) return "connect";
+        if (l.Contains("избранн")) return "star";
+        if (l.Contains("горяч") || l.Contains("клавиш")) return "keyboard";
+        if (l.StartsWith("измен") || l.StartsWith("редакт") || l.StartsWith("переимен")) return "edit";
+        if (l.StartsWith("копир")) return "copy";
+        if (l.Contains("парол")) return "key";
+        if (l.StartsWith("удал")) return "delete";
+        if (l.StartsWith("открыть пап") || l.Contains("папк")) return "folder-open";
+        if (l.StartsWith("открыть") || l.StartsWith("просмотр")) return "open";
+        if (l.StartsWith("пауз")) return "pause";
+        if (l.StartsWith("начать") || l.StartsWith("старт") || l.StartsWith("далее") || l.StartsWith("продолж")) return "play";
+        if (l.StartsWith("готово") || l.StartsWith("заверш") || l.StartsWith("выполн")) return "check";
+        if (l.StartsWith("отлож") || l.Contains("напомн")) return "clock";
+        if (l.StartsWith("архив") || l.StartsWith("в архив")) return "archive";
+        if (l.StartsWith("вернуть") || l.StartsWith("восстан")) return "reload";
+        if (l.Contains("статус")) return "tag";
+        if (l.Contains("workspace") || l.Contains("рабоч")) return "code";
+        if (l.Contains("ии") || l.Contains("ai") || l.Contains("context")) return "sparkles";
+        if (l.Contains("заметк")) return "nav-notes";
+        if (l.Contains("задач")) return "nav-tasks";
+        return null;
     }
 
     private Border TaskCompactRow(TaskItem task)
