@@ -13,9 +13,9 @@ public sealed class BridgeClientItem
     public string Login { get; set; } = "";
     public string EncryptedPassword { get; set; } = "";
     public string ExtensionName { get; set; } = "";
-    /// <summary>Папка с выгрузкой конфигурации базы (метаданные для Cursor).</summary>
+    /// <summary>Папка с выгрузкой конфигурации базы (метаданные).</summary>
     public string ConfigDumpFolder { get; set; } = "";
-    /// <summary>Локальная рабочая папка расширения (исходники, которые правит Cursor).</summary>
+    /// <summary>Локальная рабочая папка расширения (исходники расширения).</summary>
     public string ExtensionFolder { get; set; } = "";
     public string Comment { get; set; } = "";
     /// <summary>Источник метаданных основной конфигурации: "Folder" — своя выгрузка (ConfigDumpFolder), "Dump" — выгрузка из базы через агента.</summary>
@@ -27,7 +27,7 @@ public sealed class BridgeClientItem
     public DateTime? MetadataDumpedAt { get; set; }
 
     public bool MetadataFromBase => string.Equals(MetadataSource, "Dump", StringComparison.OrdinalIgnoreCase);
-    /// <summary>Папка, из которой Cursor читает метаданные основной конфигурации.</summary>
+    /// <summary>Папка с метаданными основной конфигурации.</summary>
     public string EffectiveMetadataFolder => MetadataFromBase ? MetadataDumpFolder : ConfigDumpFolder;
     public DateTime CreatedAt { get; set; } = DateTime.Now;
 

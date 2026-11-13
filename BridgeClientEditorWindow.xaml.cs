@@ -28,7 +28,7 @@ public partial class BridgeClientEditorWindow : Window
                 ? "Ещё не выгружалась. "
                 : $"Последняя выгрузка: {Client.MetadataConfigName} {Client.MetadataConfigVersion}, {Client.MetadataDumpedAt:dd.MM.yyyy HH:mm}\n{Client.MetadataDumpFolder}\n") +
             $"Выгрузка хранится в {BridgeExtensionService.ConfigCacheRoot}\\<клиент>\\<конфигурация>_<версия>; та же версия повторно не скачивается. " +
-            "Запуск — кнопкой «Выгрузить конфигурацию» / «Обновить выгрузку» у клиента в разделе «1С-мост» или из Cursor (dump_base_config).";
+            "Запуск — кнопкой «Выгрузить конфигурацию» / «Обновить выгрузку» у клиента в разделе «1С-мост».";
         if (Client.MetadataFromBase) SourceDumpRadio.IsChecked = true; else SourceFolderRadio.IsChecked = true;
         ExtensionFolderBox.Text = Client.ExtensionFolder;
         CommentBox.Text = Client.Comment;

@@ -13,7 +13,7 @@
     <AssemblyTitle>WideS</AssemblyTitle>
     <ApplicationIcon>Assets\WideS.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.8.1</Version>
+    <Version>1.9.0</Version>
     <!-- Агент 1С-моста — отдельные проекты в Bridge\, в WideS не компилируем -->
     <DefaultItemExcludes>$(DefaultItemExcludes);Bridge\**</DefaultItemExcludes>
   </PropertyGroup>
@@ -37,7 +37,7 @@
     <ApplicationDefinition Remove="for-claude\**" />
     <Resource Include="Assets\WideS.ico" />
     <Resource Include="Assets\WideS.png" />
-    <!-- Общая логика 1С-моста: строка wides-bridge://, резолв туннеля, MCP-сервер -->
+    <!-- Общая логика 1С-моста: строка wides-bridge://, резолв туннеля -->
     <ProjectReference Include="Bridge\WideS.BridgeAgent.Core\WideS.BridgeAgent.Core.csproj" />
   </ItemGroup>
 

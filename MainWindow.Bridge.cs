@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Net.Sockets;
 using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Controls;
@@ -15,14 +14,12 @@ using WpfMessageBox = System.Windows.MessageBox;
 
 namespace DevCockpit;
 
-/// <summary>Раздел «1С-мост»: клиенты, подключение к агенту по строке из буфера, локальный MCP-сервер для Cursor.</summary>
+/// <summary>Раздел «1С-мост»: клиенты, подключение к агенту по строке из буфера, выгрузка/загрузка расширения.</summary>
 public partial class MainWindow : IBridgeContext
 {
     private readonly JsonFileStore<BridgeStoreData> _bridgeStore = new(AppPaths.BridgeClientsJson);
     private BridgeStoreData _bridge = new();
     private BridgeClipboardWatcher? _bridgeClipboard;
-    private readonly BridgeMcpHost _bridgeMcp = new();
-    private string? _bridgeMcpError;
     private readonly DispatcherTimer _bridgeHealthTimer = new() { Interval = TimeSpan.FromSeconds(30) };
     private int _bridgeHealthFailures;
     private BridgeLink? _bridgeLink;
@@ -49,7 +46,6 @@ public partial class MainWindow : IBridgeContext
             AddLog("ERR", "1С-мост: " + ex.Message);
         }
 
-        _ = StartBridgeMcpAsync();
         try
         {
             _bridgeClipboard = new BridgeClipboardWatcher(Dispatcher);
@@ -75,33 +71,9 @@ public partial class MainWindow : IBridgeContext
         _bridgeHealthTimer.Stop();
         _bridgeDeferredTimer.Stop();
         _bridgeClipboard?.Dispose();
-        try { _bridgeMcp.StopAsync().Wait(2000); } catch { }
     }
 
-    private int BridgeMcpPort => _settings.BridgeMcpPort is > 0 and < 65536 ? _settings.BridgeMcpPort : BridgeMcpHost.DefaultPort;
-
-    private async Task StartBridgeMcpAsync()
-    {
-        try
-        {
-            await _bridgeMcp.StartAsync(BridgeMcpTools.CreateRegistry(this, BridgeExt), BridgeMcpPort);
-            _bridgeMcpError = null;
-            BridgeLog("OK", $"MCP для Cursor запущен: {_bridgeMcp.Url}");
-        }
-        catch (SocketException ex)
-        {
-            _bridgeMcpError = $"порт {BridgeMcpPort} занят ({ex.SocketErrorCode})";
-            BridgeLog("ERR", $"MCP не запущен: {_bridgeMcpError}. Смените порт в разделе «1С-мост».");
-        }
-        catch (Exception ex)
-        {
-            _bridgeMcpError = ex.Message;
-            BridgeLog("ERR", "MCP не запущен: " + ex.Message);
-        }
-        if (_currentViewKey == "bridge") ShowBridge();
-    }
-
-    // ---------- IBridgeContext (вызывается из потоков MCP) ----------
+    // ---------- IBridgeContext (вызывается из фоновых операций) ----------
 
     Task<BridgeSnapshot> IBridgeContext.GetSnapshotAsync() => Dispatcher.InvokeAsync(() =>
     {
@@ -164,24 +136,6 @@ public partial class MainWindow : IBridgeContext
             ? "Метаданные: из базы — ещё не выгружались"
             : $"Метаданные: из базы — {c.MetadataConfigName} {c.MetadataConfigVersion}, выгружено {c.MetadataDumpedAt:dd.MM.yyyy HH:mm}")
         : $"Метаданные: моя выгрузка — {(string.IsNullOrWhiteSpace(c.ConfigDumpFolder) ? "папка не указана" : c.ConfigDumpFolder)}";
-
-    // ---------- Cursor ----------
-
-    private void ConnectCursor()
-    {
-        try
-        {
-            var r = CursorMcpConfig.Apply(BridgeMcpPort);
-            BridgeLog("OK", $"Cursor: {r.Message} {r.Path}" + (r.BackupPath is null ? "" : $" (копия: {r.BackupPath})"));
-            WpfMessageBox.Show(this, r.Changed ? r.Message : r.Message + "\nЕсли инструменты WideS в Cursor не видны — перезапустите Cursor.", "WideS",
-                MessageBoxButton.OK, MessageBoxImage.Information);
-        }
-        catch (Exception ex)
-        {
-            BridgeLog("ERR", "Cursor: " + ex.Message);
-            WpfMessageBox.Show(this, "Не удалось записать настройку Cursor: " + ex.Message, "WideS", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-    }
 
     // ---------- Расширение (из раздела) ----------
 
@@ -425,7 +379,7 @@ public partial class MainWindow : IBridgeContext
     {
         EnterView("bridge");
         _viewScope = "bridge";
-        SetTitle("1С-мост", "Клиенты 1С, подключение через агента и MCP для Cursor");
+        SetTitle("1С-мост", "Клиенты 1С: подключение через агента, выгрузка и загрузка расширений");
         var root = new StackPanel();
 
         var top = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
@@ -538,18 +492,9 @@ public partial class MainWindow : IBridgeContext
             detail = "На сервере клиента запустите WideS.BridgeAgent.exe и нажмите «Подключиться» — строка из буфера подхватится сама.";
         }
         text.Children.Add(Text(detail, 11, (WpfBrush)FindResource("MutedBrush"), new Thickness(0, 4, 0, 0)));
-        text.Children.Add(Text(_bridgeMcp.IsRunning
-                ? $"MCP для Cursor: {_bridgeMcp.Url} · работает"
-                : $"MCP для Cursor: не запущен{(_bridgeMcpError is null ? "" : " — " + _bridgeMcpError)}",
-            11, (WpfBrush)FindResource(_bridgeMcp.IsRunning ? "MutedBrush" : "DangerBrush"), new Thickness(0, 4, 0, 0)));
         Grid.SetColumn(text, 1);
         grid.Children.Add(text);
 
-        var copy = CompactActionButton("Подключить Cursor", ConnectCursor);
-        copy.ToolTip = $"Записать сервер «{CursorMcpConfig.ServerKey}» в {CursorMcpConfig.DefaultPath} (остальные серверы не трогаются, старый файл сохраняется копией)";
-        copy.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(copy, 2);
-        grid.Children.Add(copy);
         card.Child = grid;
         return card;
     }
@@ -623,7 +568,7 @@ public partial class MainWindow : IBridgeContext
         {
             var hasDump = !string.IsNullOrWhiteSpace(client.MetadataDumpFolder);
             var dumpButton = CompactActionButton(hasDump ? "Обновить выгрузку" : "Выгрузить конфигурацию", () => _ = BridgeDumpFromUiAsync(hasDump));
-            dumpButton.ToolTip = "Выгрузить основную конфигурацию базы в файлы (метаданные для Cursor)";
+            dumpButton.ToolTip = "Выгрузить основную конфигурацию базы в файлы (метаданные)";
             actions.Children.Add(dumpButton);
         }
         var menu = new List<(string, Action)>();
@@ -667,28 +612,6 @@ public partial class MainWindow : IBridgeContext
         var card = BridgePanel();
         var stack = new StackPanel();
         stack.Children.Add(Text("Настройки моста", 14, (WpfBrush)FindResource("TextBrush"), new Thickness(0, 0, 0, 8), FontWeights.SemiBold));
-        stack.Children.Add(Muted("Порт MCP-сервера для Cursor (только этот компьютер). При смене порта запись WideS в mcp.json Cursor обновится сама."));
-        var line = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-        var portBox = new WpfTextBox { Text = BridgeMcpPort.ToString(), Width = 120, Margin = new Thickness(0, 3, 8, 3), VerticalContentAlignment = VerticalAlignment.Center };
-        line.Children.Add(portBox);
-        line.Children.Add(ActionButton("Сохранить и перезапустить MCP", () =>
-        {
-            if (!int.TryParse(portBox.Text.Trim(), out var port) || port < 1024 || port > 65535)
-            {
-                WpfMessageBox.Show(this, "Порт — число от 1024 до 65535.", "WideS");
-                return;
-            }
-            _settings.BridgeMcpPort = port;
-            _settingsStore.Save(_settings);
-            try
-            {
-                var r = CursorMcpConfig.Apply(port, onlyIfPresent: true);
-                BridgeLog("OK", r.Changed ? $"mcp.json Cursor обновлён на порт {port} — перезапустите Cursor." : "Cursor: " + r.Message);
-            }
-            catch (Exception ex) { BridgeLog("ERR", "Cursor mcp.json: " + ex.Message); }
-            _ = StartBridgeMcpAsync();
-        }, false));
-        stack.Children.Add(line);
         stack.Children.Add(Muted($"Клиенты хранятся в {AppPaths.BridgeClientsJson}, пароли 1С — зашифрованы DPAPI."));
         card.Child = stack;
         return card;

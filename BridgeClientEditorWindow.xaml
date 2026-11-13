@@ -92,7 +92,7 @@
                         <ComboBox x:Name="ExtensionBox" IsEditable="True" />
                     </DockPanel>
 
-                    <TextBlock Text="Метаданные основной конфигурации (для Cursor)" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6" />
+                    <TextBlock Text="Метаданные основной конфигурации" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6" />
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                         <RadioButton x:Name="SourceFolderRadio" GroupName="MetadataSource" Content="Моя выгрузка" Foreground="{StaticResource TextBrush}"
                                      Margin="0,0,24,0" Checked="Source_Changed" ToolTip="Папка с выгрузкой конфигурации на этом компьютере" />

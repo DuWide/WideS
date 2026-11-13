@@ -2,7 +2,6 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using WideS.BridgeAgent.Core;
-using WideS.BridgeAgent.Core.Mcp;
 
 namespace DevCockpit;
 
@@ -40,7 +39,7 @@ public sealed class BridgeExtensionService(IBridgeContext ctx)
         if (clientId is not null && c.Id != clientId) return (null, "Активен другой клиент.");
         if (!DesignerArgs.IsValidExtensionName(c.ExtensionName))
             return (null, $"У клиента «{c.Name}» не выбрано расширение: раздел «1С-мост» → «Расширения».");
-        if (needLink && s.Link is null) return (null, BridgeMcpTools.NotConnectedHint);
+        if (needLink && s.Link is null) return (null, BridgeHints.NotConnectedHint);
         var folder = c.ExtensionFolder;
         if (string.IsNullOrWhiteSpace(folder))
             folder = ensureFolder ? await ctx.EnsureExtensionFolderAsync(c.Id) : DefaultExtensionFolder(c);
@@ -58,7 +57,7 @@ public sealed class BridgeExtensionService(IBridgeContext ctx)
         Password = SecretService.Unprotect(c.EncryptedPassword)
     };
 
-    // ---------- выгрузка основной конфигурации (метаданные для Cursor) ----------
+    // ---------- выгрузка основной конфигурации (метаданные) ----------
 
     public static string ConfigCacheRoot => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "WideS-1C", "_configs");
@@ -106,7 +105,7 @@ public sealed class BridgeExtensionService(IBridgeContext ctx)
                     ["config"] = c.MetadataConfigName, ["version"] = c.MetadataConfigVersion, ["dumpedAt"] = c.MetadataDumpedAt?.ToString("s"),
                     ["warning"] = "Агент не подключён — отдаю последнюю выгрузку, версия в базе не проверена."
                 }
-                : new JsonObject { ["ok"] = false, ["error"] = BridgeMcpTools.NotConnectedHint };
+                : new JsonObject { ["ok"] = false, ["error"] = BridgeHints.NotConnectedHint };
         }
         if (_dumpCts is not null) return new JsonObject { ["ok"] = false, ["error"] = "Выгрузка конфигурации уже идёт: " + DumpProgress };
 
@@ -147,7 +146,7 @@ public sealed class BridgeExtensionService(IBridgeContext ctx)
         return r;
     }
 
-    /// <summary>Операция выполняется до конца, даже если Cursor перестал ждать (результат — в журнале и в bridge_status).</summary>
+    /// <summary>Операция выполняется до конца (результат — в журнале моста).</summary>
     private async Task<JsonObject> RunAsync(string title, bool needLink, Func<Prepared, Task<JsonObject>> op, Guid? clientId = null)
     {
         var (p, error) = await PrepareAsync(needLink, true, clientId);
@@ -369,61 +368,4 @@ public sealed class BridgeExtensionService(IBridgeContext ctx)
         c.Remove("cfeBase64");
         return c;
     }
-
-    public static McpToolResult ToMcp(JsonObject r)
-    {
-        var c = Compact(r);
-        return r["status"]?.ToString() == "error" || (r["ok"]?.GetValue<bool>() != true && r["status"] is null)
-            ? new McpToolResult(c.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }), true)
-            : McpToolResult.Json(c);
-    }
-}
-
-/// <summary>Инструменты MCP для расширения: pull_extension, push_extension, rollback_extension, list_backups, deferred_status.</summary>
-public static class BridgeExtensionTools
-{
-    private static JsonObject Schema(params (string Name, string Type, string Description)[] props)
-    {
-        var p = new JsonObject();
-        foreach (var (name, type, description) in props) p[name] = new JsonObject { ["type"] = type, ["description"] = description };
-        return new JsonObject { ["type"] = "object", ["properties"] = p };
-    }
-
-    private static async Task<McpToolResult> Wait(Task<JsonObject> op, CancellationToken ct)
-    {
-        try { return BridgeExtensionService.ToMcp(await op.WaitAsync(ct)); }
-        catch (OperationCanceledException) { return McpToolResult.Error("Ожидание прервано; операция продолжается в WideS — результат смотрите в bridge_status (lastOperation)."); }
-    }
-
-    public static IEnumerable<IMcpTool> Create(BridgeExtensionService svc) =>
-    [
-        new DelegateMcpTool("pull_extension",
-            "Выгрузить привязанное расширение из базы 1С клиента в локальную папку расширения (XML/BSL, иерархический формат конфигуратора). " +
-            "Пустая папка заполняется; при неотправленных локальных правках pull отказывается, если не передан force=true (правки будут потеряны).",
-            Schema(("force", "boolean", "Перезаписать локальные неотправленные изменения")),
-            (a, ct) => Wait(svc.PullAsync(a.ValueKind == JsonValueKind.Object && a.TryGetProperty("force", out var f) && f.ValueKind == JsonValueKind.True), ct)),
-        new DelegateMcpTool("push_extension",
-            "Отправить изменённые файлы локальной папки в привязанное расширение: резервная копия .cfe → загрузка (частичная, иначе полная) → обновление конфигурации БД. " +
-            "status: applied | no-changes | locked (база занята — операция поставлена в отложенную очередь, пользователей не отключаем) | error.",
-            DelegateMcpTool.NoArgs(),
-            (_, ct) => Wait(svc.PushAsync(), ct)),
-        new DelegateMcpTool("rollback_extension",
-            "Откатить привязанное расширение из резервной копии .cfe (по умолчанию — последней, см. list_backups) и применить. После отката локальная папка обновляется из базы, если в ней не было неотправленных правок.",
-            Schema(("backup", "string", "Имя резервной копии из list_backups (необязательно)")),
-            (a, ct) => Wait(svc.RollbackAsync(a.ValueKind == JsonValueKind.Object && a.TryGetProperty("backup", out var b) && b.ValueKind == JsonValueKind.String ? b.GetString() : null), ct)),
-        new DelegateMcpTool("dump_base_config",
-            "Подготовить метаданные ОСНОВНОЙ конфигурации базы клиента (XML-выгрузка конфигуратора) и вернуть путь к папке (поле folder). " +
-            "Учитывает выбор в карточке клиента: «Моя выгрузка» — сразу возвращает указанную папку; «Выгрузить из базы» — читает имя и версию конфигурации, " +
-            "при наличии кэша той же версии возвращает его, иначе агент выгружает конфигурацию на сервере клиента и WideS скачивает её (может занять минуты). force=true — выгрузить заново.",
-            Schema(("force", "boolean", "Выгрузить заново, даже если есть кэш той же версии")),
-            (a, ct) => Wait(svc.DumpBaseConfigAsync(a.ValueKind == JsonValueKind.Object && a.TryGetProperty("force", out var f) && f.ValueKind == JsonValueKind.True), ct)),
-        new DelegateMcpTool("list_backups",
-            "Резервные копии привязанного расширения (.cfe), которые WideS делает перед каждой загрузкой. Хранятся на этом компьютере, последние 10.",
-            DelegateMcpTool.NoArgs(),
-            async (_, _) => BridgeExtensionService.ToMcp(await svc.ListBackupsAsync())),
-        new DelegateMcpTool("deferred_status",
-            "Отложенные операции (база была занята): что ждёт, когда следующая попытка, последняя ошибка.",
-            DelegateMcpTool.NoArgs(),
-            (_, _) => Task.FromResult(McpToolResult.Json(svc.DeferredStatus())))
-    ];
 }
