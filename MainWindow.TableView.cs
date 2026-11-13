@@ -101,10 +101,12 @@ public partial class MainWindow
 
     private WpfButton CompactActionButton(string text, Action action)
     {
-        var button = ActionButton(text, action);
-        button.Height = 28;
+        // Действие в строке — вторичная кнопка: красной остаётся только главная кнопка экрана.
+        var button = ActionButton(text, action, primary: false);
+        button.Height = DesignTokens.ControlHeightSmall;
+        button.MinHeight = DesignTokens.ControlHeightSmall;
         button.MinWidth = 54;
-        button.Padding = new Thickness(8, 2, 8, 2);
+        button.Padding = new Thickness(10, 0, 10, 0);
         button.Margin = new Thickness(0, 0, 2, 0);
         return button;
     }

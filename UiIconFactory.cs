@@ -38,6 +38,8 @@ public static class UiIconFactory
         ["table"] = new("M3.8 5 H20.2 V19 H3.8 Z M3.8 9.6 H20.2 M9.3 9.6 V19 M14.8 9.6 V19"),
         ["list"] = new("M4.4 6.6 H19.6 M4.4 12 H19.6 M4.4 17.4 H19.6"),
         ["star"] = new("M12 3.6 L14.6 9 L20.5 9.8 L16.2 14 L17.3 19.9 L12 17.1 L6.7 19.9 L7.8 14 L3.5 9.8 L9.4 9 Z"),
+        ["star-filled"] = new("M12 3.6 L14.6 9 L20.5 9.8 L16.2 14 L17.3 19.9 L12 17.1 L6.7 19.9 L7.8 14 L3.5 9.8 L9.4 9 Z", Filled: true),
+        ["server"] = new("M4.4 4.6 H19.6 V10.4 H4.4 Z M4.4 13.6 H19.6 V19.4 H4.4 Z M7.6 7.5 H8.1 M7.6 16.5 H8.1"),
 
         ["play"] = new("M8.2 5.2 L18.8 12 L8.2 18.8 Z", Filled: true),
         ["pause"] = new("M8.4 5.2 H11.2 V18.8 H8.4 Z M12.8 5.2 H15.6 V18.8 H12.8 Z", Filled: true),
@@ -89,7 +91,10 @@ public static class UiIconFactory
         return geometry;
     }
 
-    public static FrameworkElement Create(string iconName, double size)
+    public static FrameworkElement Create(string iconName, double size) => Create(iconName, size, "IconBrush");
+
+    /// <summary>Иконка с кистью из ресурсов (например, AccentBrush для активной звезды избранного).</summary>
+    public static FrameworkElement Create(string iconName, double size, string brushKey)
     {
         var shape = Resolve(iconName);
         var path = new WpfPath
@@ -103,11 +108,11 @@ public static class UiIconFactory
 
         if (shape.Filled)
         {
-            path.SetResourceReference(Shape.FillProperty, "IconBrush");
+            path.SetResourceReference(Shape.FillProperty, brushKey);
         }
         else
         {
-            path.SetResourceReference(Shape.StrokeProperty, "IconBrush");
+            path.SetResourceReference(Shape.StrokeProperty, brushKey);
             path.StrokeThickness = StrokeWidth;
             path.StrokeStartLineCap = PenLineCap.Round;
             path.StrokeEndLineCap = PenLineCap.Round;

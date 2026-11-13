@@ -13,6 +13,10 @@
         AllowsTransparency="False"
         ResizeMode="CanResize"
         Background="{DynamicResource AppBgBrush}">
+    <Window.TaskbarItemInfo>
+        <!-- Счётчик непрочитанных мессенджеров на значке панели задач (Overlay) и избранные серверы (Jump List — в коде). -->
+        <TaskbarItemInfo x:Name="TaskbarInfo" Description="WideS" />
+    </Window.TaskbarItemInfo>
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome CaptionHeight="0" CornerRadius="8" GlassFrameThickness="0" ResizeBorderThickness="6" UseAeroCaptionButtons="False" />
     </shell:WindowChrome.WindowChrome>
@@ -201,9 +205,10 @@
                     MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" MinWidth="100" />
+                        <!-- Плеер занимает только свободное место между заголовком и кнопками — не наезжает на них. -->
                         <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" MinWidth="140" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,8,0"
@@ -211,7 +216,7 @@
                         <Image Source="Assets/WideS.png" Width="18" Height="18" Margin="0,0,10,0" />
                         <Button x:Name="BackButton" AutomationProperties.Name="Назад" Width="30" Height="28" Style="{StaticResource WindowButton}" ToolTip="Назад (Alt+←)" Click="Back_Click" />
                         <Button x:Name="ForwardButton" AutomationProperties.Name="Вперёд" Width="30" Height="28" Style="{StaticResource WindowButton}" ToolTip="Вперёд (Alt+→)" Click="Forward_Click" Margin="2,0,0,0" />
-                        <TextBlock x:Name="PageTitle" Text="Проекты" FontSize="14" FontWeight="SemiBold"
+                        <TextBlock x:Name="PageTitle" Text="Проекты" FontSize="{StaticResource FontSizeTitle}" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"
                                    Margin="12,0,0,1" TextTrimming="CharacterEllipsis" MaxWidth="320" />
                     </StackPanel>
@@ -225,7 +230,9 @@
                             CornerRadius="7"
                             Padding="6,3"
                             Margin="6,0"
+                            HorizontalAlignment="Center"
                             VerticalAlignment="Center"
+                            ClipToBounds="True"
                             Visibility="Collapsed"
                             MouseLeftButtonDown="NowPlayingPanel_MouseLeftButtonDown">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -287,12 +294,22 @@
                                     ToolTip="Обновить страницу" Click="WebReload_Click" />
                             <Button x:Name="WebReaderButton" AutomationProperties.Name="Режим чтения" Style="{StaticResource TitleIconButton}"
                                     ToolTip="Режим чтения (F11)" Click="WebReader_Click" Visibility="Collapsed" />
-                            <Border Width="1" Height="16" Margin="7,0" Background="{DynamicResource MutedBrush}" Opacity="0.3" />
+                            <Border Width="1" Height="16" Margin="8,0" Background="{DynamicResource MutedBrush}" Opacity="0.18" />
                         </StackPanel>
-                        <Button x:Name="GlobalSearchButton" AutomationProperties.Name="Поиск" Style="{StaticResource TitleIconButton}"
-                                ToolTip="Поиск и команды (Ctrl+K)" Click="GlobalSearch_Click" />
+                        <!-- Главный быстрый вход: поиск по всему и подключение к серверу по имени (Ctrl+K работает из любого окна). -->
+                        <Button x:Name="GlobalSearchButton" AutomationProperties.Name="Поиск и подключение" Style="{StaticResource CommandPillButton}"
+                                ToolTip="Найти проект, заметку, задачу или сервер — Enter подключает (Ctrl+K из любого окна)" Click="GlobalSearch_Click">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <ContentControl x:Name="GlobalSearchIcon" Width="14" Height="14" VerticalAlignment="Center" Focusable="False" />
+                                <TextBlock x:Name="GlobalSearchLabel" Text="Поиск, серверы" Margin="8,0,0,0" FontSize="{StaticResource FontSizeSmall}"
+                                           Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                                <Border Style="{StaticResource KeyHint}">
+                                    <TextBlock Text="Ctrl K" FontSize="10" Foreground="{DynamicResource SubtleBrush}" />
+                                </Border>
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="DockToggleButton" AutomationProperties.Name="Плавающая панель" Style="{StaticResource TitleIconButton}"
-                                ToolTip="Плавающая панель — Floating Dock (Ctrl+Alt+Space)" Click="DockToggle_Click" />
+                                ToolTip="Плавающая панель: избранные серверы в один клик (Ctrl+Alt+Space)" Click="DockToggle_Click" />
                         <Grid Width="34" Height="30" Margin="1,0">
                             <Button x:Name="JournalButton" AutomationProperties.Name="Журнал" Style="{StaticResource TitleIconButton}" Margin="0"
                                     ToolTip="Журнал действий" Click="Journal_Click" />
@@ -309,7 +326,7 @@
                                            HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                         </Grid>
-                        <Border Width="1" Height="16" Margin="7,0" Background="{DynamicResource MutedBrush}" Opacity="0.3" />
+                        <Border Width="1" Height="16" Margin="8,0" Background="{DynamicResource MutedBrush}" Opacity="0.18" />
                         <Button x:Name="MinimizeButton" AutomationProperties.Name="Свернуть" Width="40" Height="30" Style="{StaticResource WindowButton}"
                                 ToolTip="Свернуть" Click="Minimize_Click" />
                         <Button x:Name="MaximizeButton" AutomationProperties.Name="Развернуть" Width="40" Height="30" Style="{StaticResource WindowButton}"
@@ -351,7 +368,7 @@
                             <!-- «Настройки» закреплены внизу боковой панели. -->
                             <StackPanel x:Name="NavBottomPanel" Margin="0,6,0,6" />
                             <Border x:Name="SidebarFooterPanel" Background="{DynamicResource SidebarFooterBgBrush}" BorderBrush="{DynamicResource BorderMainBrush}" BorderThickness="1"
-                                    CornerRadius="8" Padding="10,7" Margin="0,0,0,2">
+                                    CornerRadius="8" Padding="10,7" Margin="0,0,0,2" Visibility="Collapsed">
                                 <TextBlock Text="Локально · защищено DPAPI" FontSize="10"
                                            Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
                             </Border>
@@ -365,6 +382,10 @@
                                   Background="Transparent">
                         <ContentControl x:Name="ContentHost" Background="Transparent" />
                     </ScrollViewer>
+                    <!-- Мессенджеры загружаются здесь в фоне при запуске, чтобы счётчики непрочитанных и уведомления
+                         работали без открытия раздела. При показе раздела вид переносится в ContentHost. -->
+                    <Grid x:Name="WebPreloadHost" Visibility="Hidden" IsHitTestVisible="False" Width="800" Height="600"
+                          HorizontalAlignment="Left" VerticalAlignment="Top" />
                     <!-- Скрытый буфер журнала (UI — кнопка в titlebar) -->
                     <TextBox x:Name="LogBox" IsReadOnly="True" BorderThickness="0" Width="0" Height="0"
                              Opacity="0" IsHitTestVisible="False" Focusable="False"

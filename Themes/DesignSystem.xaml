@@ -1,5 +1,41 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+    <!--
+        Дизайн-система WideS 2.0 (тема Raycast).
+        Токены: шкала отступов 4/8/12/16/24, радиусы 6/8/10, типографика 11/12/13/14/15/17/22.
+        Те же значения для интерфейса, собранного в коде, — в DesignTokens.cs.
+        Цвета — семантические кисти из App.xaml / ThemeService (AppBg, Surface=Card/Panel, Text, Muted, Accent, Danger, Success).
+    -->
+    <sys:Double x:Key="FontSizeCaption">11</sys:Double>
+    <sys:Double x:Key="FontSizeSmall">12</sys:Double>
+    <sys:Double x:Key="FontSizeBody">13</sys:Double>
+    <sys:Double x:Key="FontSizeBodyLarge">14</sys:Double>
+    <sys:Double x:Key="FontSizeTitle">15</sys:Double>
+    <sys:Double x:Key="FontSizeSection">17</sys:Double>
+    <sys:Double x:Key="FontSizePage">22</sys:Double>
+    <sys:Double x:Key="ControlHeight">34</sys:Double>
+    <sys:Double x:Key="ControlHeightSmall">28</sys:Double>
+    <CornerRadius x:Key="RadiusSmall">6</CornerRadius>
+    <CornerRadius x:Key="RadiusControl">8</CornerRadius>
+    <CornerRadius x:Key="RadiusPanel">10</CornerRadius>
+    <Thickness x:Key="SpaceXs">4</Thickness>
+    <Thickness x:Key="SpaceSm">8</Thickness>
+    <Thickness x:Key="SpaceMd">12</Thickness>
+    <Thickness x:Key="SpaceLg">16</Thickness>
+    <Thickness x:Key="SpaceXl">24</Thickness>
+
+    <!-- Видимый фокус клавиатуры (только при навигации Tab, не после клика мышью). -->
+    <Style x:Key="FocusRing">
+        <Setter Property="Control.Template">
+            <Setter.Value>
+                <ControlTemplate>
+                    <Rectangle Margin="-2" RadiusX="9" RadiusY="9" StrokeThickness="1.5" SnapsToDevicePixels="True"
+                               Stroke="{DynamicResource FocusRingBrush}" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
     <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI</FontFamily>
     <FontFamily x:Key="DisplayFont">Segoe UI Variable Display, Segoe UI</FontFamily>
     <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas</FontFamily>
@@ -49,18 +85,19 @@
         <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource PrimaryButtonBgBrush}" />
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Padding" Value="14,7" />
+        <Setter Property="Padding" Value="14,6" />
         <Setter Property="Margin" Value="3" />
-        <Setter Property="MinHeight" Value="36" />
+        <Setter Property="MinHeight" Value="{StaticResource ControlHeight}" />
         <Setter Property="MinWidth" Value="72" />
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10" SnapsToDevicePixels="True">
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource RadiusControl}" SnapsToDevicePixels="True">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}" />
                     </Border>
                     <ControlTemplate.Triggers>
@@ -91,7 +128,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" SnapsToDevicePixels="True">
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource RadiusControl}" SnapsToDevicePixels="True">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}" />
                     </Border>
                     <ControlTemplate.Triggers>
@@ -127,13 +164,13 @@
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="Padding" Value="10,7" />
         <Setter Property="Margin" Value="0,1" />
-        <Setter Property="MinHeight" Value="36" />
+        <Setter Property="MinHeight" Value="34" />
         <Setter Property="MinWidth" Value="0" />
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="{StaticResource RadiusControl}" Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                           VerticalAlignment="Center" />
                     </Border>
@@ -142,26 +179,33 @@
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavHoverBgBrush}" />
                             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
                         </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource GhostButtonPressedBrush}" />
+                        </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
     </Style>
 
+    <!-- Активный раздел: светлая подложка + красная полоса 3 px слева с мягким свечением. -->
     <Style x:Key="NavButtonActive" TargetType="Button" BasedOn="{StaticResource NavButton}">
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <!-- Активный пункт: светлая подложка + красная полоса 2 px слева (без сплошной заливки акцентом). -->
                     <Grid>
-                        <Border x:Name="Bd" Background="{DynamicResource ElevatedBgBrush}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="Bd" Background="{DynamicResource ElevatedBgBrush}" CornerRadius="{StaticResource RadiusControl}" Padding="{TemplateBinding Padding}">
                             <ContentPresenter Margin="2,0,0,0" VerticalAlignment="Center"
                                               HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
                         </Border>
-                        <Border Width="2" Height="18" Background="{DynamicResource AccentBrush}" CornerRadius="1"
-                                HorizontalAlignment="Left" VerticalAlignment="Center" />
+                        <Border Width="3" Height="20" Background="{DynamicResource AccentBrush}" CornerRadius="1.5"
+                                HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-1,0,0,0">
+                            <Border.Effect>
+                                <DropShadowEffect Color="#E11D2E" BlurRadius="10" ShadowDepth="0" Opacity="0.9" />
+                            </Border.Effect>
+                        </Border>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -173,7 +217,7 @@
         </Setter>
     </Style>
 
-    <!-- Узкая панель: полоса 2 px прижата к левому краю кнопки поверх подложки и не срезает иконку. -->
+    <!-- Узкая панель: та же полоса, иконка по центру. -->
     <Style x:Key="NavButtonActiveCompact" TargetType="Button" BasedOn="{StaticResource NavButton}">
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         <Setter Property="FontWeight" Value="SemiBold" />
@@ -181,11 +225,15 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Grid>
-                        <Border x:Name="Bd" Background="{DynamicResource ElevatedBgBrush}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="Bd" Background="{DynamicResource ElevatedBgBrush}" CornerRadius="{StaticResource RadiusControl}" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
-                        <Border Width="2" Height="18" Background="{DynamicResource AccentBrush}" CornerRadius="1"
-                                HorizontalAlignment="Left" VerticalAlignment="Center" />
+                        <Border Width="3" Height="20" Background="{DynamicResource AccentBrush}" CornerRadius="1.5"
+                                HorizontalAlignment="Left" VerticalAlignment="Center">
+                            <Border.Effect>
+                                <DropShadowEffect Color="#E11D2E" BlurRadius="10" ShadowDepth="0" Opacity="0.9" />
+                            </Border.Effect>
+                        </Border>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -221,7 +269,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="7" SnapsToDevicePixels="True">
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="{StaticResource RadiusControl}" SnapsToDevicePixels="True">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
@@ -239,6 +287,82 @@
         <Setter Property="Width" Value="34" />
         <Setter Property="Height" Value="30" />
         <Setter Property="Margin" Value="1,0" />
+    </Style>
+
+    <!-- Кнопка-иконка внутри разделов (строки списков, тулбары): без рамки, подложка при наведении. -->
+    <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource WindowButton}">
+        <Setter Property="Width" Value="32" />
+        <Setter Property="Height" Value="32" />
+        <Setter Property="Margin" Value="2,0" />
+        <Setter Property="Foreground" Value="{DynamicResource IconBrush}" />
+    </Style>
+
+    <!-- Сегменты: фильтры, вкладки, переключатели вида. Выбранный — светлая подложка, не красная заливка. -->
+    <Style x:Key="SegmentButton" TargetType="Button" BasedOn="{StaticResource GhostButton}">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="Height" Value="30" />
+        <Setter Property="MinHeight" Value="30" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="Margin" Value="0,0,2,0" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="7" SnapsToDevicePixels="True">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavHoverBgBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource GhostButtonPressedBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.42" /></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="SegmentButtonActive" TargetType="Button" BasedOn="{StaticResource SegmentButton}">
+        <Setter Property="Background" Value="{DynamicResource ElevatedBgBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <!-- Поле-кнопка «Поиск и подключения» в шапке (как строка команд Raycast). -->
+    <Style x:Key="CommandPillButton" TargetType="Button" BasedOn="{StaticResource GhostButton}">
+        <Setter Property="Height" Value="28" />
+        <Setter Property="MinHeight" Value="28" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Padding" Value="10,0,6,0" />
+        <Setter Property="Margin" Value="0,0,6,0" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+    </Style>
+
+    <!-- Подпись клавиши (Ctrl K, Enter) — маленькая плашка. -->
+    <Style x:Key="KeyHint" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource GhostButtonBgBrush}" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Padding" Value="5,1" />
+        <Setter Property="Margin" Value="8,0,0,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Счётчик непрочитанного (меню, вкладки мессенджеров). -->
+    <Style x:Key="CountBadge" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="MinWidth" Value="16" />
+        <Setter Property="Height" Value="16" />
+        <Setter Property="Padding" Value="4,0" />
+        <Setter Property="IsHitTestVisible" Value="False" />
     </Style>
 
     <!-- Крестик: при наведении — красная подложка (раньше триггер стиля перекрывался шаблоном). -->
@@ -307,20 +431,21 @@
     <Style x:Key="Card" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource CardBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource BorderMainBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusPanel}" />
         <Setter Property="Padding" Value="16" />
         <Setter Property="Margin" Value="6" />
         <Setter Property="SnapsToDevicePixels" Value="True" />
     </Style>
 
+    <!-- Тулбар раздела — плоская строка без «карточки»: группировка выравниванием и отступом. -->
     <Style x:Key="SectionToolbar" TargetType="Border">
-        <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource BorderMainBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="8" />
-        <Setter Property="Padding" Value="8" />
-        <Setter Property="Margin" Value="6,6,6,12" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Margin" Value="3,0,3,12" />
     </Style>
 
     <Style TargetType="TextBox">
@@ -365,7 +490,8 @@
 
     <Style x:Key="SearchTextBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
         <Setter Property="MinWidth" Value="280" />
-        <Setter Property="Padding" Value="12,8" />
+        <Setter Property="MinHeight" Value="{StaticResource ControlHeight}" />
+        <Setter Property="Padding" Value="12,0" />
     </Style>
 
     <Style TargetType="PasswordBox">
@@ -381,7 +507,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="PasswordBox">
                     <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6">
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource RadiusControl}">
                         <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" />
                     </Border>
                     <ControlTemplate.Triggers>
@@ -471,7 +597,7 @@
 
     <Style TargetType="ComboBox" BasedOn="{StaticResource DarkComboBox}" />
     <Style x:Key="ToolbarComboBox" TargetType="ComboBox" BasedOn="{StaticResource DarkComboBox}">
-        <Setter Property="Height" Value="36" /><Setter Property="MinHeight" Value="36" /><Setter Property="MaxHeight" Value="36" /><Setter Property="FontSize" Value="13" />
+        <Setter Property="Height" Value="34" /><Setter Property="MinHeight" Value="34" /><Setter Property="MaxHeight" Value="34" /><Setter Property="FontSize" Value="13" />
     </Style>
     <Style x:Key="TimeComboBox" TargetType="ComboBox" BasedOn="{StaticResource DarkComboBox}">
         <Setter Property="HorizontalContentAlignment" Value="Center" />
@@ -712,9 +838,19 @@
     </Style>
 
     <Style TargetType="ToolTip">
-        <Setter Property="Background" Value="{DynamicResource ElevatedBgBrush}" /><Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource BorderMainBrush}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="Padding" Value="8,5" />
+        <Setter Property="Background" Value="{DynamicResource TooltipBgBrush}" /><Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderMainBrush}" /><Setter Property="BorderThickness" Value="0" /><Setter Property="Padding" Value="9,5" />
         <Setter Property="FontSize" Value="12" /><Setter Property="HasDropShadow" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToolTip">
+                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{StaticResource RadiusSmall}" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <Style TargetType="ContextMenu">

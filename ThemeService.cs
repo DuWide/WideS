@@ -60,12 +60,8 @@ public static class ThemeService
             info: "#6D746F", purple: "#756B88", log: "#EFEFEE", scroll: "#B8BBB8", scrollHover: "#939793"))
     ];
 
-    public static string NormalizePresetId(string? value)
-    {
-        if (string.Equals(value, "Light", StringComparison.OrdinalIgnoreCase)) return "Light";
-        if (string.Equals(value, "Raycast", StringComparison.OrdinalIgnoreCase)) return "Raycast";
-        return "Dark";
-    }
+    /// <summary>С версии 2.0 используется только тема Raycast (тёмная, стекло, красное свечение).</summary>
+    public static string NormalizePresetId(string? value) => "Raycast";
 
     public static bool UsesAmbientGlow(string? value) =>
         string.Equals(NormalizePresetId(value), "Raycast", StringComparison.OrdinalIgnoreCase);
@@ -84,6 +80,14 @@ public static class ThemeService
             var brushKey = BrushAliases.TryGetValue(key, out var alias) ? alias : $"{key}Brush";
             SetBrush(resources, brushKey, color);
         }
+
+        // Общие кисти дизайн-системы: фокус клавиатуры, подсказки, непрозрачная поверхность для всплывающих окон.
+        if (resources["AccentHover"] is WpfColor focusBase)
+        {
+            SetBrush(resources, "FocusRingBrush", WithAlpha(focusBase, 0xE0));
+        }
+        SetBrush(resources, "TooltipBgBrush", WpfColor.FromArgb(0xF2, 0x1E, 0x1E, 0x1E));
+        SetBrush(resources, "SurfaceSolidBrush", WpfColor.FromArgb(0xFA, 0x19, 0x19, 0x19));
 
         // Raycast: стекло — полупрозрачные кнопки и без белых контуров.
         if (UsesAmbientGlow(preset.Id) && resources["Accent"] is WpfColor accent)

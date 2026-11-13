@@ -89,7 +89,7 @@ public partial class MainWindow
             button.Margin = compact ? new Thickness(0, 2, 0, 2) : new Thickness(0, 1, 0, 1);
         }
 
-        SidebarFooterPanel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        SidebarFooterPanel.Visibility = Visibility.Collapsed;
         UpdateNavHighlight();
     }
 
@@ -118,10 +118,10 @@ public partial class MainWindow
         var header = new TextBlock
         {
             Text = title,
-            FontSize = 9,
+            FontSize = DesignTokens.FontCaption,
             FontWeight = FontWeights.SemiBold,
             Foreground = (WpfBrush)FindResource("SubtleBrush"),
-            Margin = new Thickness(10, 12, 0, 5)
+            Margin = new Thickness(10, 14, 0, 4)
         };
         _navGroups.Add(header);
         if (NavPanel.Children.Count > 0)
@@ -146,18 +146,19 @@ public partial class MainWindow
         NavPanel.Children.Clear();
         NavBottomPanel.Children.Clear();
         _sideNavButtons.Clear();
+        _navBadges.Clear();
         _navGroups.Clear();
         _navLabels.Clear();
         _navActions.Clear();
         _navCompactDividers.Clear();
 
-        AddNavGroup("РАБОЧЕЕ ПРОСТРАНСТВО");
+        AddNavGroup("Работа");
         AddNav("Проекты", "projects", ShowProjects);
         AddNav("Заметки", "notes", ShowNotes);
         AddNav("Подключения", "connections", ShowConnections);
         AddNav("Задачи", "tasks", ShowTasks);
         AddNav("1С-мост", "bridge", ShowBridge);
-        AddNavGroup("МЕДИА");
+        AddNavGroup("Медиа");
         AddNav("Мессенджеры", "messengers", ShowMessengers);
         AddNav("Музыка", "music", ShowMusic);
         AddNav("TikTok", "tiktok", ShowTikTok);
@@ -166,6 +167,7 @@ public partial class MainWindow
         UpdateNavHighlight();
         _compactSidebarApplied = null;
         UpdateResponsiveSidebar();
+        UpdateUnreadIndicators();
     }
 
     private void SetProjectStatus(ProjectProfile project, string status)
@@ -281,9 +283,7 @@ public partial class MainWindow
 
         // Raycast UX: воздух + просвечивающий контент; обычные темы — как раньше.
         ContentScrollViewer.Background = System.Windows.Media.Brushes.Transparent;
-        ContentScrollViewer.Padding = raycast
-            ? new Thickness(28, 20, 28, 22)
-            : new Thickness(24, 16, 24, 18);
+        ContentScrollViewer.Padding = DesignTokens.PagePadding;
         RootChromeBorder.BorderThickness = raycast ? new Thickness(0) : new Thickness(1);
         if (FindName("SidebarChromeBorder") is Border sidebarChrome)
             sidebarChrome.BorderThickness = raycast ? new Thickness(0) : new Thickness(0, 0, 1, 0);

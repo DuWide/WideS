@@ -17,7 +17,8 @@ public static class UiHelpers
         var box = new WpfTextBox
         {
             MinWidth = minWidth,
-            Margin = new Thickness(8),
+            Margin = new Thickness(3, 3, 8, 3),
+            VerticalAlignment = VerticalAlignment.Center,
             ToolTip = hint,
             Tag = hint
         };
@@ -53,28 +54,79 @@ public static class UiHelpers
         return box.Text.Trim();
     }
 
+    /// <summary>
+    /// Подсказка поверх пустого поля. Видна и при фокусе (поле можно сфокусировать сразу, как Spotlight),
+    /// а Text остаётся пустым — значение не смешивается с подсказкой.
+    /// </summary>
     private static void ApplyWatermark(WpfTextBox box, string hint)
     {
-        var muted = GetBrush("MutedBrush");
-        var normal = GetBrush("TextBrush");
-        box.Text = hint;
-        box.Foreground = muted;
-        box.GotFocus += (_, _) =>
+        WatermarkAdorner? adorner = null;
+        void Update()
         {
-            if (string.Equals(box.Text, hint, StringComparison.Ordinal))
+            if (adorner is not null)
             {
-                box.Text = "";
-                box.Foreground = normal;
+                adorner.Visibility = string.IsNullOrEmpty(box.Text) && box.IsVisible ? Visibility.Visible : Visibility.Collapsed;
             }
-        };
-        box.LostFocus += (_, _) =>
+        }
+
+        box.Loaded += (_, _) =>
         {
-            if (string.IsNullOrWhiteSpace(box.Text))
-            {
-                box.Text = hint;
-                box.Foreground = muted;
-            }
+            if (adorner is not null) return;
+            var layer = System.Windows.Documents.AdornerLayer.GetAdornerLayer(box);
+            if (layer is null) return;
+            adorner = new WatermarkAdorner(box, hint, GetBrush("SubtleBrush"));
+            layer.Add(adorner);
+            Update();
         };
+        box.Unloaded += (_, _) =>
+        {
+            if (adorner is null) return;
+            System.Windows.Documents.AdornerLayer.GetAdornerLayer(box)?.Remove(adorner);
+            adorner = null;
+        };
+        box.TextChanged += (_, _) => Update();
+        box.IsVisibleChanged += (_, _) => Update();
+    }
+
+    private sealed class WatermarkAdorner : System.Windows.Documents.Adorner
+    {
+        private readonly TextBlock _text;
+
+        public WatermarkAdorner(WpfTextBox box, string hint, System.Windows.Media.Brush brush) : base(box)
+        {
+            IsHitTestVisible = false;
+            ClipToBounds = true;
+            _text = new TextBlock
+            {
+                Text = hint,
+                Foreground = brush,
+                FontSize = box.FontSize,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                IsHitTestVisible = false
+            };
+            AddVisualChild(_text);
+        }
+
+        protected override int VisualChildrenCount => 1;
+        protected override Visual GetVisualChild(int index) => _text;
+
+        protected override System.Windows.Size MeasureOverride(System.Windows.Size constraint)
+        {
+            _text.Measure(AdornedElement.RenderSize);
+            return AdornedElement.RenderSize;
+        }
+
+        protected override System.Windows.Size ArrangeOverride(System.Windows.Size finalSize)
+        {
+            var box = (WpfTextBox)AdornedElement;
+            // Шаблон TextBox применяет Padding дважды (рамка + поле ввода) — подсказка встаёт ровно на место текста.
+            var left = box.Padding.Left * 2 + box.BorderThickness.Left + 2;
+            var width = Math.Max(0, finalSize.Width - left - box.Padding.Right);
+            var height = _text.DesiredSize.Height;
+            _text.Arrange(new Rect(left, Math.Max(0, (finalSize.Height - height) / 2), width, height));
+            return finalSize;
+        }
     }
 
     public static Border EmptyState(string title, string hint, string? actionText, Action? action)
@@ -111,15 +163,16 @@ public static class UiHelpers
             stack.Children.Add(button);
         }
 
+        // Пустое состояние — спокойное приглашение к действию по центру, без отдельной карточки.
         stack.VerticalAlignment = VerticalAlignment.Center;
         return new Border
         {
-            Style = System.Windows.Application.Current.TryFindResource("Card") as Style,
-            Width = 560,
-            MinHeight = 140,
+            Background = WpfBrushes.Transparent,
+            MaxWidth = 520,
+            Padding = new Thickness(24),
             Child = stack,
             HorizontalAlignment = HorizontalAlignment.Center,
-            Margin = new Thickness(8, 32, 8, 8)
+            Margin = new Thickness(8, 48, 8, 8)
         };
     }
 
@@ -127,18 +180,17 @@ public static class UiHelpers
     {
         return new Border
         {
-            Background = GetBrush("AccentSoftBgBrush"),
-            BorderBrush = GetBrush("AccentBorderBrush"),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(8, 3, 8, 3),
+            Background = GetBrush("GhostButtonBgBrush"),
+            BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(DesignTokens.RadiusSmall),
+            Padding = new Thickness(7, 2, 7, 2),
             Margin = new Thickness(0, 0, 8, 0),
             HorizontalAlignment = HorizontalAlignment.Left,
             Child = new TextBlock
             {
                 Text = text,
-                FontSize = 11,
-                Foreground = GetBrush("AccentBrush")
+                FontSize = DesignTokens.FontCaption,
+                Foreground = GetBrush("MutedBrush")
             }
         };
     }
@@ -151,16 +203,16 @@ public static class UiHelpers
     };
 
     public static WrapPanel ToolbarRow() =>
-        new() { Margin = new Thickness(8, 4, 8, 4) };
+        new() { Margin = new Thickness(-3, 0, 0, 0) };
 
     public static System.Windows.Controls.ComboBox CreateToolbarComboBox(double minWidth = 180)
     {
         var box = new System.Windows.Controls.ComboBox
         {
             MinWidth = minWidth,
-            Height = 36,
-            MinHeight = 36,
-            MaxHeight = 36,
+            Height = DesignTokens.ControlHeight,
+            MinHeight = DesignTokens.ControlHeight,
+            MaxHeight = DesignTokens.ControlHeight,
             Margin = new Thickness(3),
             VerticalAlignment = VerticalAlignment.Top,
             IsEditable = false
