@@ -449,8 +449,8 @@ public partial class MainWindow : IBridgeContext
     private Border BridgePanel() => new()
     {
         Background = (WpfBrush)FindResource("CardBrush"),
-        CornerRadius = new CornerRadius(12),
-        Padding = new Thickness(14, 12, 14, 12),
+        CornerRadius = new CornerRadius(DesignTokens.RadiusPanel),
+        Padding = new Thickness(16, 12, 16, 12),
         Margin = new Thickness(0, 0, 0, 8)
     };
 

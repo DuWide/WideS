@@ -20,9 +20,9 @@ public partial class MainWindow
     private void ShowSettings()
     {
         EnterView("settings");
-        SetTitle("Настройки", "Вход, локальные пути и параметры");
+        SetTitle("Настройки", "Вид, горячие клавиши, уведомления и вход");
 
-        var panel = new WrapPanel();
+        var panel = new StackPanel { HorizontalAlignment = System.Windows.HorizontalAlignment.Left };
 
         var accountCard = Card("WideS");
         accountCard.Width = 720;
@@ -107,26 +107,22 @@ public partial class MainWindow
         var hotkeys = Card("Горячие клавиши");
         hotkeys.Width = 720;
         var hotkeysStack = BaseCardStack("Горячие клавиши");
-        hotkeysStack.Children.Add(Text("Alt+F1 — новая заметка\nAlt+F2 — новая задача\nCtrl+K — поиск\nCtrl+Alt+Space — Floating Dock", 13, (WpfBrush)FindResource("MutedBrush"), new Thickness()));
+        hotkeysStack.Children.Add(Text(
+            "Ctrl+K — поиск и быстрое подключение к серверу (ввести имя → Enter)\n" +
+            "Ctrl+Alt+Space — Floating Dock: сразу можно печатать имя сервера\n" +
+            "Alt+F1 — новая заметка · Alt+F2 — новая задача\n" +
+            "Ctrl+1…9 — разделы боковой панели\n" +
+            "В мессенджерах: Ctrl+Tab — переключить, Alt+1 — WhatsApp, Alt+2 — Telegram",
+            13, (WpfBrush)FindResource("MutedBrush"), new Thickness()));
+        hotkeysStack.Children.Add(Muted("Свою клавишу для сервера можно назначить в «Подключениях»: меню ⋮ → «Назначить горячую клавишу…». Она работает глобально, даже когда WideS свёрнут."));
         hotkeys.Child = hotkeysStack;
         panel.Children.Add(hotkeys);
 
         var appearance = Card("Внешний вид");
         appearance.Width = 720;
         var appearanceStack = BaseCardStack("Внешний вид");
-        appearanceStack.Children.Add(Muted("Тема интерфейса (Raycast — отдельный визуал со стеклом и красным glow; «Тёмная» возвращает старый вид)"));
-        var accentBox = UiHelpers.CreateToolbarComboBox(320);
-        foreach (var preset in ThemeService.Presets) accentBox.Items.Add(preset);
-        accentBox.SelectedItem = ThemeService.GetPreset(_settings.AccentTheme);
-        accentBox.SelectionChanged += (_, _) =>
-        {
-            if (accentBox.SelectedItem is ThemeService.ThemePreset preset)
-            {
-                ApplyTheme(preset.Id);
-            }
-        };
-        appearanceStack.Children.Add(accentBox);
-        var compactSidebarCheck = new System.Windows.Controls.CheckBox { Content = "Компактная боковая панель", IsChecked = _settings.CompactSidebar, Margin = new Thickness(0, 8, 0, 12) };
+        appearanceStack.Children.Add(Muted("Оформление Raycast: тёмный фон, стекло и красные акценты."));
+        var compactSidebarCheck = new System.Windows.Controls.CheckBox { Content = "Компактная боковая панель (только иконки)", IsChecked = _settings.CompactSidebar, Margin = new Thickness(0, 8, 0, 12) };
         appearanceStack.Children.Add(compactSidebarCheck);
         appearanceStack.Children.Add(Muted("Режим интерфейса"));
         var modeBox = UiHelpers.CreateToolbarComboBox(320);
@@ -137,6 +133,7 @@ public partial class MainWindow
         modeBox.SelectedItem = modeBox.Items.OfType<SelectOption>().FirstOrDefault(x => x.Value == _settings.WorkMode) ?? modeBox.Items[0];
         appearanceStack.Children.Add(modeBox);
         var modeHint = Muted(WorkModeService.DescribeEffects(_settings.WorkMode));
+        modeHint.Margin = new Thickness(0, 4, 0, 12);
         modeBox.SelectionChanged += (_, _) =>
         {
             if (modeBox.SelectedItem is SelectOption option) modeHint.Text = WorkModeService.DescribeEffects(option.Value);
@@ -152,6 +149,7 @@ public partial class MainWindow
         performanceBox.SelectedItem = performanceBox.Items.OfType<SelectOption>().FirstOrDefault(x => x.Value == currentPerformance) ?? performanceBox.Items[0];
         appearanceStack.Children.Add(performanceBox);
         var performanceHint = Muted(PerformanceProfile.Describe(currentPerformance));
+        performanceHint.Margin = new Thickness(0, 4, 0, 12);
         performanceBox.SelectionChanged += (_, _) =>
         {
             if (performanceBox.SelectedItem is SelectOption option) performanceHint.Text = PerformanceProfile.Describe(option.Value);
@@ -159,7 +157,7 @@ public partial class MainWindow
         appearanceStack.Children.Add(performanceHint);
         appearanceStack.Children.Add(ActionButton("Применить оформление", () =>
         {
-            _settings.AccentTheme = (accentBox.SelectedItem as ThemeService.ThemePreset)?.Id ?? "Dark";
+            _settings.AccentTheme = "Raycast";
             _settings.WorkMode = (modeBox.SelectedItem as SelectOption)?.Value ?? "Work";
             _settings.CompactSidebar = compactSidebarCheck.IsChecked == true;
             _settings.PerformanceMode = (performanceBox.SelectedItem as SelectOption)?.Value ?? PerformanceProfile.Auto;
@@ -178,16 +176,22 @@ public partial class MainWindow
         var dockCard = Card("Floating Dock");
         dockCard.Width = 720;
         var dockStack = BaseCardStack("Floating Dock");
+        var dockHint = Muted("Ctrl+Alt+Space открывает панель: введите имя сервера и нажмите Enter. Избранные серверы — кнопками прямо на панели.");
+        dockHint.Margin = new Thickness(0, 0, 0, 12);
+        dockStack.Children.Add(dockHint);
         dockStack.Children.Add(Muted("Позиция"));
-        var dockPos = new System.Windows.Controls.ComboBox { MinWidth = 220, Margin = new Thickness(0, 8, 0, 8), IsEditable = false };
-        dockPos.Items.Add("Center"); dockPos.Items.Add("Tray");
-        dockPos.SelectedItem = _settings.DockPosition;
+        var dockPos = UiHelpers.CreateToolbarComboBox(260);
+        dockPos.Margin = new Thickness(0, 8, 0, 8);
+        dockPos.HorizontalAlignment = System.Windows.HorizontalAlignment.Left;
+        dockPos.Items.Add(new SelectOption("По центру внизу экрана", "Center"));
+        dockPos.Items.Add(new SelectOption("Над треем, справа", "Tray"));
+        dockPos.SelectedItem = dockPos.Items.OfType<SelectOption>().FirstOrDefault(x => x.Value == _settings.DockPosition) ?? dockPos.Items[0];
         dockStack.Children.Add(dockPos);
         var dockAutoHideCheck = new System.Windows.Controls.CheckBox { Content = "Автоскрытие при потере фокуса", IsChecked = _settings.DockAutoHide, Margin = new Thickness(0, 4, 0, 8) };
         dockStack.Children.Add(dockAutoHideCheck);
         dockStack.Children.Add(ActionButton("Сохранить Dock", () =>
         {
-            _settings.DockPosition = dockPos.SelectedItem?.ToString() ?? "Center";
+            _settings.DockPosition = (dockPos.SelectedItem as SelectOption)?.Value ?? "Center";
             _settings.DockAutoHide = dockAutoHideCheck.IsChecked == true;
             _settingsStore.Save(_settings);
             AddLog("OK", "Настройки Dock сохранены.");
@@ -316,24 +320,43 @@ public partial class MainWindow
         telegramCard.Child = telegramStack;
         panel.Children.Add(telegramCard);
 
-        var notifyCard = Card("Уведомления");
+        var notifyCard = Card("Мессенджеры и уведомления");
         notifyCard.Width = 720;
-        var notifyStack = BaseCardStack("Уведомления");
+        var notifyStack = BaseCardStack("Мессенджеры и уведомления");
         var toastEnabled = new System.Windows.Controls.CheckBox
         {
-            Content = "Toast-уведомления для напоминаний задач",
+            Content = "Уведомления Windows о напоминаниях задач",
             IsChecked = _settings.ToastNotificationsEnabled,
+            Foreground = (WpfBrush)FindResource("TextBrush"),
+            Margin = new Thickness(0, 0, 0, 8)
+        };
+        notifyStack.Children.Add(toastEnabled);
+        var messengerToasts = new System.Windows.Controls.CheckBox
+        {
+            Content = "Уведомлять о новых сообщениях WhatsApp и Telegram",
+            IsChecked = _settings.MessengerNotifications,
+            Foreground = (WpfBrush)FindResource("TextBrush"),
+            Margin = new Thickness(0, 0, 0, 8)
+        };
+        notifyStack.Children.Add(messengerToasts);
+        var preloadMessengers = new System.Windows.Controls.CheckBox
+        {
+            Content = "Загружать мессенджеры в фоне при запуске (нужно для счётчиков непрочитанного)",
+            IsChecked = _settings.PreloadMessengers,
             Foreground = (WpfBrush)FindResource("TextBrush"),
             Margin = new Thickness(0, 0, 0, 12)
         };
-        notifyStack.Children.Add(toastEnabled);
-        notifyStack.Children.Add(Muted("Toast показывается, когда WideS свёрнут или не в фокусе."));
+        notifyStack.Children.Add(preloadMessengers);
+        notifyStack.Children.Add(Muted("Уведомления появляются, только когда мессенджер не открыт на экране. Счётчик виден в боковой панели, на иконке в панели задач и в трее."));
         notifyStack.Children.Add(ActionButton("Сохранить", () =>
         {
             _settings.ToastNotificationsEnabled = toastEnabled.IsChecked == true;
+            _settings.MessengerNotifications = messengerToasts.IsChecked == true;
+            _settings.PreloadMessengers = preloadMessengers.IsChecked == true;
             _settingsStore.Save(_settings);
+            if (_settings.PreloadMessengers) ScheduleMessengerPreload();
             AddLog("OK", "Настройки уведомлений сохранены.");
-        }));
+        }, false));
         notifyCard.Child = notifyStack;
         panel.Children.Add(notifyCard);
 
@@ -346,6 +369,14 @@ public partial class MainWindow
         dataStack.Children.Add(dataButtons);
         dataCard.Child = dataStack;
         panel.Children.Add(dataCard);
+
+        // Частое — сверху: вид, клавиши, Dock, уведомления; редкое (вход, пути, Telegram, данные) — ниже.
+        panel.Children.Clear();
+        foreach (var section in new FrameworkElement[] { appearance, hotkeys, dockCard, notifyCard, startupCard, accountCard, card, telegramCard, dataCard })
+        {
+            section.Margin = new Thickness(0, 0, 0, DesignTokens.Space3);
+            panel.Children.Add(section);
+        }
 
         ContentHost.Content = panel;
     }

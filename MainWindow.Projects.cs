@@ -496,16 +496,7 @@ public partial class MainWindow
 
     private Border ProjectRaycastRow(ProjectProfile project)
     {
-        var row = new Border
-        {
-            Background = (WpfBrush)FindResource("CardBrush"),
-            BorderBrush = (WpfBrush)FindResource("BorderSubtleBrush"),
-            BorderThickness = new Thickness(0),
-            CornerRadius = new CornerRadius(12),
-            Padding = new Thickness(14, 12, 10, 12),
-            Margin = new Thickness(0, 0, 0, 8),
-            Cursor = System.Windows.Input.Cursors.Hand
-        };
+        var row = RaycastRowShell(allowTile: true);
 
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -654,19 +645,10 @@ public partial class MainWindow
                 return;
             }
 
-            if (IsRaycastUi)
-            {
-                foreach (var connection in items)
-                    list.Children.Add(ConnectionRaycastRow(connection));
-            }
-            else
-            {
-                list.Children.Add(ConnectionTableHeader());
-                foreach (var connection in items)
-                    list.Children.Add(ConnectionCompactRow(connection));
-            }
+            foreach (var connection in items)
+                list.Children.Add(ConnectionRaycastRow(connection, Render));
 
-            list.Children.Add(Muted($"{items.Count} подключений · сортировка по названию"));
+            list.Children.Add(Muted($"{items.Count} подключений · двойной щелчок — подключиться"));
         }
 
         search = SearchBox("Поиск подключения", Render);

@@ -84,13 +84,6 @@ public partial class MainWindow
             Style = (Style)FindResource("SectionToolbar"),
             Child = toolbar
         };
-        if (IsRaycastUi)
-        {
-            toolbarShell.Background = (WpfBrush)FindResource("PanelBrush");
-            toolbarShell.CornerRadius = new CornerRadius(12);
-            toolbarShell.BorderThickness = new Thickness(0);
-            toolbarShell.Padding = new Thickness(10, 8, 10, 8);
-        }
 
         DockPanel.SetDock(toolbarShell, Dock.Top);
         root.Children.Add(toolbarShell);
@@ -337,16 +330,7 @@ public partial class MainWindow
     /// <summary>Raycast-стиль: отдельные стеклянные строки, одна главная кнопка + меню «⋯».</summary>
     private Border TaskRaycastRow(TaskItem task)
     {
-        var row = new Border
-        {
-            Background = (WpfBrush)FindResource("CardBrush"),
-            BorderBrush = (WpfBrush)FindResource("BorderSubtleBrush"),
-            BorderThickness = new Thickness(0),
-            CornerRadius = new CornerRadius(12),
-            Padding = new Thickness(14, 12, 10, 12),
-            Margin = new Thickness(0, 0, 0, 8),
-            Cursor = System.Windows.Input.Cursors.Hand
-        };
+        var row = RaycastRowShell(allowTile: false);
 
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
