@@ -36,16 +36,16 @@ public partial class MainWindow
         SetTitle("Мессенджеры", "WhatsApp и Telegram внутри WideS");
         UseWebContentLayout();
 
-        if (_messengerWebApps is null)
+        var view = EnsureMessengerView();
+        // Вид мог загружаться в фоне (WebPreloadHost) — переносим его в раздел без перезагрузки страниц.
+        if (WebPreloadHost.Children.Contains(view))
         {
-            _messengerWebApps = new MessengerWebAppsView();
-            _messengerWebApps.NavigationStateChanged += WebNavigationStateChanged;
-            _messengerWebApps.ZoomPercentChanged += WebZoomChanged;
-            _messengerWebApps.ZoomPercent = _settings.WebAppZoomPercent;
+            WebPreloadHost.Children.Remove(view);
         }
 
-        ContentHost.Content = _messengerWebApps;
+        ContentHost.Content = view;
         UpdateNavigationButtons();
+        ClearMessengerToastForActive();
     }
 
     private void ShowMusic()
@@ -235,6 +235,30 @@ public partial class MainWindow
             }
         }
 
+        // Мессенджеры: Ctrl+Tab — другой мессенджер, Alt+1 — WhatsApp, Alt+2 — Telegram.
+        // (Ctrl+1…9 остаются за разделами бокового меню.)
+        if (_currentViewKey == "messengers" && _messengerWebApps is not null)
+        {
+            if (e.Key == Key.Tab && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+            {
+                e.Handled = true;
+                _messengerWebApps.ToggleApp();
+                ClearMessengerToastForActive();
+                return;
+            }
+
+            if (e.Key == Key.System && Keyboard.Modifiers == ModifierKeys.Alt &&
+                (e.SystemKey is Key.D1 or Key.NumPad1 or Key.D2 or Key.NumPad2))
+            {
+                e.Handled = true;
+                _messengerWebApps.ActivateApp(e.SystemKey is Key.D1 or Key.NumPad1
+                    ? MessengerWebAppsView.WhatsAppKey
+                    : MessengerWebAppsView.TelegramKey);
+                ClearMessengerToastForActive();
+                return;
+            }
+        }
+
         // Alt+← / Alt+→ — назад/вперёд (в веб-разделах — по истории страницы).
         if (e.Key == Key.System && Keyboard.Modifiers == ModifierKeys.Alt &&
             (e.SystemKey == Key.Left || e.SystemKey == Key.Right))
@@ -337,7 +361,7 @@ public partial class MainWindow
     {
         ContentScrollViewer.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         ContentScrollViewer.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
-        ContentScrollViewer.Padding = new Thickness(24, 16, 24, 18);
+        ContentScrollViewer.Padding = DesignTokens.PagePadding;
         ContentScrollViewer.HorizontalContentAlignment = System.Windows.HorizontalAlignment.Stretch;
         ContentScrollViewer.VerticalContentAlignment = System.Windows.VerticalAlignment.Top;
         ContentHost.HorizontalContentAlignment = System.Windows.HorizontalAlignment.Stretch;
@@ -418,6 +442,7 @@ public partial class MainWindow
         {
             _messengerWebApps.NavigationStateChanged -= WebNavigationStateChanged;
             _messengerWebApps.ZoomPercentChanged -= WebZoomChanged;
+            _messengerWebApps.UnreadChanged -= MessengerUnreadChanged;
             _messengerWebApps.Dispose();
             _messengerWebApps = null;
         }

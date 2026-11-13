@@ -86,15 +86,27 @@ public static class WebAppDefinitions
         """;
 }
 
+/// <summary>
+/// WhatsApp и Telegram во вкладках. Сессии живут в одном WebView2 на сервис — переключение вкладок
+/// только меняет видимость, страницы не перезагружаются. Число непрочитанных берётся из заголовка страницы.
+/// </summary>
 public sealed class MessengerWebAppsView : WpfUserControl, IWebNavigationHost, IWebToolsHost, IDisposable
 {
+    public const string WhatsAppKey = "WhatsApp";
+    public const string TelegramKey = "Telegram";
+
+    private static readonly System.Text.RegularExpressions.Regex UnreadPattern =
+        new(@"\((\d{1,4})\)", System.Text.RegularExpressions.RegexOptions.Compiled);
+
     private readonly WebAppView _whatsApp = new(WebAppDefinitions.WhatsApp, showToolbar: false);
     private readonly WebAppView _telegram = new(WebAppDefinitions.Telegram, showToolbar: false);
     private readonly WpfButton _whatsAppTab;
     private readonly WpfButton _telegramTab;
-    private readonly TextBlock _zoomLabel = new();
+    private readonly Dictionary<string, (Border Badge, TextBlock Text)> _tabBadges = new();
+    private readonly Dictionary<string, int> _unread = new() { [WhatsAppKey] = 0, [TelegramKey] = 0 };
     private WebAppView _activeView;
     private bool _disposed;
+    private bool _initializeStarted;
 
     public MessengerWebAppsView()
     {
@@ -106,18 +118,29 @@ public sealed class MessengerWebAppsView : WpfUserControl, IWebNavigationHost, I
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
-        var tabs = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
-        _whatsAppTab = TabButton("WhatsApp", _whatsApp);
-        _telegramTab = TabButton("Telegram", _telegram);
+        var tabs = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        _whatsAppTab = TabButton(WhatsAppKey, "Alt+1", _whatsApp);
+        _telegramTab = TabButton(TelegramKey, "Alt+2", _telegram);
         tabs.Children.Add(_whatsAppTab);
         tabs.Children.Add(_telegramTab);
+
+        var hint = new TextBlock
+        {
+            Text = "Ctrl+Tab — другой мессенджер · файлы можно перетащить в чат",
+            FontSize = DesignTokens.FontCaption,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 4, 0)
+        };
+        hint.SetResourceReference(TextBlock.ForegroundProperty, "SubtleBrush");
+        DockPanel.SetDock(hint, Dock.Right);
 
         var bar = new DockPanel
         {
             LastChildFill = true,
-            Margin = new Thickness(8, 5, 8, 5)
+            Margin = new Thickness(12, 6, 12, 6)
         };
-        // Масштаб, «Домой» и «Обновить» теперь в заголовке окна (группа веб-инструментов WideS).
+        // Масштаб, «Домой» и «Обновить» — в заголовке окна (группа веб-инструментов WideS).
+        bar.Children.Add(hint);
         bar.Children.Add(tabs);
         root.Children.Add(bar);
 
@@ -133,13 +156,22 @@ public sealed class MessengerWebAppsView : WpfUserControl, IWebNavigationHost, I
         _telegram.NavigationStateChanged += ChildNavigationStateChanged;
         _whatsApp.ZoomPercentChanged += ChildZoomChanged;
         _telegram.ZoomPercentChanged += ChildZoomChanged;
+        _whatsApp.DocumentTitleChanged += (_, title) => SetUnread(WhatsAppKey, ParseUnread(title));
+        _telegram.DocumentTitleChanged += (_, title) => SetUnread(TelegramKey, ParseUnread(title));
         Loaded += MessengerWebAppsView_Loaded;
         UpdateTabs();
-        UpdateZoomLabel();
     }
 
     public event EventHandler? NavigationStateChanged;
     public event EventHandler? ZoomPercentChanged;
+
+    /// <summary>Изменилось число непрочитанных: (сервис, было, стало).</summary>
+    public event Action<string, int, int>? UnreadChanged;
+
+    public int WhatsAppUnread => _unread[WhatsAppKey];
+    public int TelegramUnread => _unread[TelegramKey];
+    public int TotalUnread => _unread.Values.Sum();
+    public string ActiveApp => ReferenceEquals(_activeView, _telegram) ? TelegramKey : WhatsAppKey;
 
     public int ZoomPercent
     {
@@ -148,7 +180,6 @@ public sealed class MessengerWebAppsView : WpfUserControl, IWebNavigationHost, I
         {
             _whatsApp.ZoomPercent = value;
             _telegram.ZoomPercent = value;
-            UpdateZoomLabel();
         }
     }
 
@@ -162,6 +193,26 @@ public sealed class MessengerWebAppsView : WpfUserControl, IWebNavigationHost, I
     public void ResetZoom() => _activeView.ResetZoom();
     public void GoHome() => _activeView.GoHome();
     public void Reload() => _activeView.Reload();
+
+    public void ActivateApp(string app) => Activate(string.Equals(app, TelegramKey, StringComparison.OrdinalIgnoreCase) ? _telegram : _whatsApp);
+
+    public void ToggleApp() => Activate(ReferenceEquals(_activeView, _whatsApp) ? _telegram : _whatsApp);
+
+    /// <summary>Запустить оба браузера заранее (фоновая загрузка при старте WideS).</summary>
+    public void StartInitialization()
+    {
+        if (_initializeStarted || _disposed) return;
+        _initializeStarted = true;
+        _ = InitializeWithoutThrowingAsync(_whatsApp);
+        _ = InitializeWithoutThrowingAsync(_telegram);
+    }
+
+    public static int ParseUnread(string? title)
+    {
+        if (string.IsNullOrWhiteSpace(title)) return 0;
+        var match = UnreadPattern.Match(title);
+        return match.Success && int.TryParse(match.Groups[1].Value, out var count) ? count : 0;
+    }
 
     public void Dispose()
     {
@@ -180,12 +231,7 @@ public sealed class MessengerWebAppsView : WpfUserControl, IWebNavigationHost, I
         _telegram.Dispose();
     }
 
-    private async void MessengerWebAppsView_Loaded(object sender, RoutedEventArgs e)
-    {
-        await Task.WhenAll(
-            InitializeWithoutThrowingAsync(_whatsApp),
-            InitializeWithoutThrowingAsync(_telegram));
-    }
+    private void MessengerWebAppsView_Loaded(object sender, RoutedEventArgs e) => StartInitialization();
 
     private static async Task InitializeWithoutThrowingAsync(WebAppView view)
     {
@@ -199,18 +245,59 @@ public sealed class MessengerWebAppsView : WpfUserControl, IWebNavigationHost, I
         }
     }
 
-    private WpfButton TabButton(string title, WebAppView view)
+    private void SetUnread(string app, int count)
     {
+        var old = _unread[app];
+        if (old == count) return;
+        _unread[app] = count;
+        UpdateTabBadge(app);
+        UnreadChanged?.Invoke(app, old, count);
+    }
+
+    private WpfButton TabButton(string title, string hotkey, WebAppView view)
+    {
+        var label = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+        label.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center });
+        var badgeText = new TextBlock
+        {
+            FontSize = 10,
+            FontWeight = FontWeights.Bold,
+            Foreground = System.Windows.Media.Brushes.White,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var badge = new Border
+        {
+            Child = badgeText,
+            Margin = new Thickness(8, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Visibility = Visibility.Collapsed
+        };
+        badge.SetResourceReference(StyleProperty, "CountBadge");
+        label.Children.Add(badge);
+        _tabBadges[title] = (badge, badgeText);
+
         var button = new WpfButton
         {
-            Content = title,
-            MinWidth = 92,
-            Height = 26,
-            Margin = new Thickness(0, 0, 6, 0),
-            Padding = new Thickness(10, 3, 10, 3)
+            Content = label,
+            MinWidth = 96,
+            Margin = new Thickness(0, 0, 4, 0),
+            ToolTip = $"{title} ({hotkey})"
         };
+        System.Windows.Automation.AutomationProperties.SetName(button, title);
         button.Click += (_, _) => Activate(view);
         return button;
+    }
+
+    private void UpdateTabBadge(string app)
+    {
+        if (!_tabBadges.TryGetValue(app, out var badge)) return;
+        var count = _unread[app];
+        badge.Text.Text = count > 99 ? "99+" : count.ToString();
+        badge.Badge.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        System.Windows.Automation.AutomationProperties.SetName(
+            app == TelegramKey ? _telegramTab : _whatsAppTab,
+            count > 0 ? $"{app}, непрочитанных: {count}" : app);
     }
 
     private void Activate(WebAppView view)
@@ -219,18 +306,18 @@ public sealed class MessengerWebAppsView : WpfUserControl, IWebNavigationHost, I
         _whatsApp.Visibility = view == _whatsApp ? Visibility.Visible : Visibility.Collapsed;
         _telegram.Visibility = view == _telegram ? Visibility.Visible : Visibility.Collapsed;
         UpdateTabs();
-        UpdateZoomLabel();
         NavigationStateChanged?.Invoke(this, EventArgs.Empty);
+        view.Focus();
     }
 
     private void UpdateTabs()
     {
         _whatsAppTab.SetResourceReference(
             StyleProperty,
-            _activeView == _whatsApp ? "PrimaryButton" : "GhostButton");
+            _activeView == _whatsApp ? "SegmentButtonActive" : "SegmentButton");
         _telegramTab.SetResourceReference(
             StyleProperty,
-            _activeView == _telegram ? "PrimaryButton" : "GhostButton");
+            _activeView == _telegram ? "SegmentButtonActive" : "SegmentButton");
     }
 
     private void ChildZoomChanged(object? sender, EventArgs e)
@@ -242,13 +329,7 @@ public sealed class MessengerWebAppsView : WpfUserControl, IWebNavigationHost, I
 
         var other = ReferenceEquals(source, _whatsApp) ? _telegram : _whatsApp;
         other.ZoomPercent = source.ZoomPercent;
-        UpdateZoomLabel();
         ZoomPercentChanged?.Invoke(this, EventArgs.Empty);
-    }
-
-    private void UpdateZoomLabel()
-    {
-        _zoomLabel.Text = $"{_activeView.ZoomPercent}%";
     }
 
     private void ChildNavigationStateChanged(object? sender, EventArgs e)

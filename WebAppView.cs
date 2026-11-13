@@ -80,6 +80,8 @@ public sealed class WebAppView : WpfUserControl, IWebNavigationHost, IWebToolsHo
             _toolbar = toolbar;
         }
 
+        // Файлы можно перетащить из Проводника прямо в чат (WhatsApp/Telegram сами принимают drop).
+        _webView.AllowExternalDrop = true;
         _browserLayer.Children.Add(_webView);
         // Тонкая полоса загрузки в отдельной строке над страницей: поверх WebView2 (HWND) WPF рисовать не может.
         _loadingPanel = BuildLoadingPanel();
@@ -100,6 +102,12 @@ public sealed class WebAppView : WpfUserControl, IWebNavigationHost, IWebToolsHo
 
     /// <summary>Адрес открытой страницы сменился (в том числе внутри одностраничного сайта).</summary>
     public event EventHandler<Uri>? PageUrlChanged;
+
+    /// <summary>Заголовок страницы сменился (WhatsApp/Telegram пишут туда число непрочитанных: «(3) WhatsApp»).</summary>
+    public event EventHandler<string>? DocumentTitleChanged;
+
+    /// <summary>Текущий заголовок страницы (пусто, пока браузер не запущен).</summary>
+    public string DocumentTitle => _webView.CoreWebView2?.DocumentTitle ?? "";
 
     /// <summary>Нажата кнопка «Режим чтения» на панели инструментов.</summary>
     public event EventHandler? ReaderModeToggleRequested;
@@ -299,6 +307,7 @@ public sealed class WebAppView : WpfUserControl, IWebNavigationHost, IWebToolsHo
         core.HistoryChanged += Core_HistoryChanged;
         core.SourceChanged += Core_SourceChanged;
         core.ContainsFullScreenElementChanged += Core_ContainsFullScreenElementChanged;
+        core.DocumentTitleChanged += (_, _) => DocumentTitleChanged?.Invoke(this, core.DocumentTitle ?? "");
     }
 
     private void Core_SourceChanged(object? sender, CoreWebView2SourceChangedEventArgs e)

@@ -19,6 +19,12 @@ public static class TaskNotificationService
         ToastNotificationManagerCompat.OnActivated += toastArgs =>
         {
             var args = ToastArguments.Parse(toastArgs.Argument);
+            if (args.TryGetValue("messenger", out var messenger))
+            {
+                NotificationActivated?.Invoke(new TaskNotificationAction { Action = "messenger:" + messenger });
+                return;
+            }
+
             if (!args.TryGetValue("taskId", out var taskIdRaw) || !Guid.TryParse(taskIdRaw, out var taskId))
             {
                 NotificationActivated?.Invoke(new TaskNotificationAction { Action = "activate" });
@@ -83,6 +89,39 @@ public static class TaskNotificationService
                 toast.Tag = task.Id.ToString();
                 toast.Group = "WideS.Tasks";
             });
+    }
+
+    /// <summary>Новое сообщение в мессенджере (когда раздел не на экране). Один тост на сервис — новый заменяет старый.</summary>
+    public static void ShowMessengerUnread(string app, int count)
+    {
+        try
+        {
+            new ToastContentBuilder()
+                .AddArgument("messenger", app)
+                .AddText(app)
+                .AddText(count == 1 ? "Новое сообщение" : $"Непрочитанных: {count}")
+                .Show(toast =>
+                {
+                    toast.Tag = app;
+                    toast.Group = "WideS.Messengers";
+                });
+        }
+        catch
+        {
+            // Уведомления Windows отключены — счётчик на значке всё равно обновится.
+        }
+    }
+
+    public static void ClearMessengerUnread(string app)
+    {
+        try
+        {
+            ToastNotificationManagerCompat.History.Remove(app, "WideS.Messengers");
+        }
+        catch
+        {
+            // ignore
+        }
     }
 
     public static void ClearReminder(Guid taskId)
