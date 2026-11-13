@@ -6,7 +6,7 @@ namespace DevCockpit;
 
 public partial class GlobalSearchWindow : Window
 {
-    public sealed record SearchHit(string Kind, string Title, string Subtitle, Action Open);
+    public sealed record SearchHit(string Kind, string Title, string Subtitle, Action Open, bool IsConnection = false);
 
     private readonly Func<string, IReadOnlyList<SearchHit>> _search;
     private IReadOnlyList<SearchHit> _hits = [];
@@ -19,6 +19,9 @@ public partial class GlobalSearchWindow : Window
         {
             SearchBox.Focus();
             SearchBox.SelectAll();
+            // Сразу показываем избранные и частые серверы — Enter подключает первый.
+            _hits = _search("");
+            RenderResults();
         };
         // Закрытие при потере фокуса — отложенно и только один раз: иначе Close() во время закрытия
         // (Esc/Enter → окно закрывается → теряет активность → Deactivated → Close()) бросал
@@ -71,27 +74,56 @@ public partial class GlobalSearchWindow : Window
     private void RenderResults()
     {
         ResultsList.Items.Clear();
+        var empty = string.IsNullOrWhiteSpace(SearchBox.Text);
+        SearchHint.Visibility = SearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        SectionLabel.Text = empty
+            ? (_hits.Count > 0 ? "Избранные и частые серверы — Enter подключает" : "Начните вводить имя сервера, проекта, заметки или задачи")
+            : (_hits.Count > 0 ? $"Найдено: {_hits.Count}" : "Ничего не найдено");
         foreach (var hit in _hits)
         {
-            var panel = new StackPanel { Margin = new Thickness(8, 6, 8, 6) };
-            panel.Children.Add(new TextBlock
+            var grid = new Grid { Margin = new Thickness(6, 4, 6, 4) };
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var text = new StackPanel();
+            text.Children.Add(new TextBlock
             {
-                Text = $"{hit.Kind}: {hit.Title}",
+                Text = hit.Title,
                 Foreground = (System.Windows.Media.Brush)FindResource("TextBrush"),
-                FontWeight = FontWeights.SemiBold
+                FontWeight = FontWeights.SemiBold,
+                FontSize = 14,
+                TextTrimming = TextTrimming.CharacterEllipsis
             });
             if (!string.IsNullOrWhiteSpace(hit.Subtitle))
             {
-                panel.Children.Add(new TextBlock
+                text.Children.Add(new TextBlock
                 {
                     Text = hit.Subtitle,
                     Foreground = (System.Windows.Media.Brush)FindResource("MutedBrush"),
                     FontSize = 12,
-                    Margin = new Thickness(0, 2, 0, 0)
+                    Margin = new Thickness(0, 2, 0, 0),
+                    TextTrimming = TextTrimming.CharacterEllipsis
                 });
             }
 
-            var item = new ListBoxItem { Content = panel, Tag = hit, Padding = new Thickness(4) };
+            grid.Children.Add(text);
+            var kind = new Border
+            {
+                CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(7, 2, 7, 2),
+                Margin = new Thickness(12, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock
+                {
+                    Text = hit.Kind,
+                    FontSize = 11,
+                    Foreground = (System.Windows.Media.Brush)FindResource(hit.IsConnection ? "TextBrush" : "MutedBrush")
+                }
+            };
+            kind.SetResourceReference(Border.BackgroundProperty, hit.IsConnection ? "AccentSoftBgBrush" : "GhostButtonBgBrush");
+            Grid.SetColumn(kind, 1);
+            grid.Children.Add(kind);
+
+            var item = new ListBoxItem { Content = grid, Tag = hit, Padding = new Thickness(6, 4, 6, 4) };
             ResultsList.Items.Add(item);
         }
 
@@ -120,12 +152,14 @@ public partial class GlobalSearchWindow : Window
 
     private void SearchBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (e.Key == Key.Down)
+        if (e.Key is Key.Down or Key.Up)
         {
+            // Стрелки двигают выделение, фокус остаётся в поле — можно продолжать печатать.
             if (ResultsList.Items.Count > 0)
             {
-                ResultsList.Focus();
-                ResultsList.SelectedIndex = 0;
+                var index = ResultsList.SelectedIndex + (e.Key == Key.Down ? 1 : -1);
+                ResultsList.SelectedIndex = Math.Clamp(index, 0, ResultsList.Items.Count - 1);
+                ResultsList.ScrollIntoView(ResultsList.SelectedItem);
             }
             e.Handled = true;
         }

@@ -56,6 +56,14 @@ public sealed class ConnectionItem
     public DateTime CreatedAt { get; set; } = DateTime.Now;
     public Guid? WorkspaceId { get; set; }
 
+    /// <summary>Избранное: наверху списка, в меню трея, на значке панели задач и в Floating Dock.</summary>
+    public bool IsFavorite { get; set; }
+    public DateTime? LastConnectedAt { get; set; }
+    public int ConnectCount { get; set; }
+
+    /// <summary>Глобальная горячая клавиша подключения, например «Ctrl+Alt+2». Пусто — нет.</summary>
+    public string Hotkey { get; set; } = "";
+
     public override string ToString() => string.IsNullOrWhiteSpace(Name) ? "(без названия)" : Name;
 }
 
@@ -88,6 +96,15 @@ public sealed class AppSettingsData
     public long TelegramLastUpdateId { get; set; }
     public long TelegramBotId { get; set; } = 778912409;
     public bool ToastNotificationsEnabled { get; set; } = true;
+
+    /// <summary>Загружать WhatsApp и Telegram в фоне при запуске — для счётчиков непрочитанных и уведомлений.</summary>
+    public bool PreloadMessengers { get; set; } = true;
+
+    /// <summary>Уведомления Windows о новых сообщениях, пока раздел мессенджеров не на экране.</summary>
+    public bool MessengerNotifications { get; set; } = true;
+
+    /// <summary>Сортировка подключений: frequent — частые, recent — недавние, name — по имени.</summary>
+    public string ConnectionsSort { get; set; } = "frequent";
 
     /// <summary>Масштаб встроенных веб-страниц в процентах. 0 — подобрать по масштабу Windows.</summary>
     public int WebAppZoomPercent { get; set; }

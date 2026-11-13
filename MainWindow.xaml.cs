@@ -55,6 +55,7 @@ public partial class MainWindow : Window
     private string _viewScope = "projects";
     private string _projectDetailTab = "notes";
     private readonly Dictionary<string, WpfButton> _sideNavButtons = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (Border Badge, TextBlock Text)> _navBadges = new(StringComparer.OrdinalIgnoreCase);
     private string? _activeSideNavKey = "projects";
     private string _connectionTypeFilter = "Все";
     private readonly Stack<string> _backStack = new();
@@ -109,7 +110,14 @@ public partial class MainWindow : Window
         PreviewMouseMove += OnGlowMouseMove;
         Loaded += (_, _) =>
         {
-            SingleInstanceService.StartActivationListener(this, _ => ShowFromTray());
+            SingleInstanceService.StartActivationListener(this, HandleExternalCommand);
+            RefreshQuickAccess();
+            ScheduleMessengerPreload();
+            if (App.PendingCommand is { } pending)
+            {
+                App.PendingCommand = null;
+                Dispatcher.BeginInvoke(() => HandleExternalCommand(pending), DispatcherPriority.ApplicationIdle);
+            }
             CheckTaskReminders();
             UpdateActiveTaskPill();
             UpdateResponsiveSidebar();
@@ -246,10 +254,7 @@ public partial class MainWindow : Window
     private void RefreshDockConnections()
     {
         if (_dockWindow is null) return;
-        var connections = _connections.Connections
-            .OrderByDescending(c => c.CreatedAt)
-            .ToList();
-        _dockWindow.SetConnections(connections, Connect, ShowConnectionPassword);
+        _dockWindow.SetConnections(RankedConnections(), QuickConnections(5), Connect, ShowConnectionPassword);
     }
 
     private void ShowConnectionPassword(ConnectionItem item)
@@ -456,7 +461,35 @@ public partial class MainWindow : Window
         };
         _navLabels[key] = label;
         var stack = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
-        stack.Children.Add(MakeIcon(NavIconKey(key), 18));
+        // Иконка со счётчиком в правом верхнем углу: виден и в узкой панели, где подписи скрыты.
+        var iconHost = new Grid { Width = 22, Height = 22 };
+        var icon = MakeIcon(NavIconKey(key), 18);
+        icon.HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
+        icon.VerticalAlignment = VerticalAlignment.Center;
+        iconHost.Children.Add(icon);
+        var badgeText = new TextBlock
+        {
+            FontSize = 9,
+            FontWeight = FontWeights.Bold,
+            Foreground = WpfBrushes.White,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var badge = new Border
+        {
+            Style = RequireStyle("CountBadge"),
+            Child = badgeText,
+            MinWidth = 15,
+            Height = 15,
+            Padding = new Thickness(3, 0, 3, 0),
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, -5, -8, 0),
+            Visibility = Visibility.Collapsed
+        };
+        iconHost.Children.Add(badge);
+        _navBadges[key] = (badge, badgeText);
+        stack.Children.Add(iconHost);
         stack.Children.Add(label);
         var button = new WpfButton
         {
@@ -604,6 +637,7 @@ public partial class MainWindow : Window
         UnregisterHotKey(handle, HotkeyNewTask);
         UnregisterHotKey(handle, HotkeyDock);
         UnregisterHotKey(handle, HotkeySearch);
+        UnregisterConnectionHotkeys(handle);
         _hwndSource?.RemoveHook(WndProc);
         SaveWindowPlacement();
         FlushPendingSaves();
@@ -640,6 +674,10 @@ public partial class MainWindow : Window
             {
                 ShowFromTray();
                 ShowGlobalSearch();
+                handled = true;
+            }
+            else if (TryHandleConnectionHotkey(id))
+            {
                 handled = true;
             }
         }
@@ -690,14 +728,10 @@ public partial class MainWindow : Window
 
     private void SetupTrayIcon()
     {
-        var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("Открыть WideS", null, (_, _) => ShowFromTray());
-        menu.Items.Add("Выход", null, (_, _) =>
-        {
-            _allowExit = true;
-            _trayIcon?.Dispose();
-            Close();
-        });
+        // Меню трея: избранные серверы в один клик + поиск; пересобирается при каждом открытии.
+        var menu = CreateTrayMenuShell();
+        BuildTrayMenu(menu);
+        menu.Opening += (_, _) => BuildTrayMenu(menu);
 
         _trayIcon = new Forms.NotifyIcon
         {
@@ -706,7 +740,10 @@ public partial class MainWindow : Window
             ContextMenuStrip = menu,
             Visible = true
         };
-        _trayIcon.DoubleClick += (_, _) => ShowFromTray();
+        _trayIcon.MouseUp += (_, e) =>
+        {
+            if (e.Button == Forms.MouseButtons.Left) ShowFromTray();
+        };
     }
 
     private void InitializeWindowIcons()
@@ -717,7 +754,7 @@ public partial class MainWindow : Window
         CloseButton.Content = MakeIcon("close", 16);
         BackButton.Content = MakeIcon("back", 16);
         ForwardButton.Content = MakeIcon("forward", 16);
-        GlobalSearchButton.Content = MakeIcon("search", 16);
+        GlobalSearchIcon.Content = MakeIcon("search", 14);
         DockToggleButton.Content = MakeIcon("dock", 16);
         JournalButton.Content = MakeIcon("journal", 16);
         WebZoomOutButton.Content = MakeIcon("minus", 16);
@@ -1037,12 +1074,31 @@ public partial class MainWindow : Window
         _globalSearchWindow.Show();
     }
 
+    private GlobalSearchWindow.SearchHit ConnectionHit(ConnectionItem connection) =>
+        new(connection.IsFavorite ? "★ " + connection.Type : connection.Type,
+            connection.Name,
+            string.IsNullOrWhiteSpace(connection.Hotkey) ? connection.Address : $"{connection.Address}   ·   {connection.Hotkey}",
+            () => Connect(connection),
+            IsConnection: true);
+
     private IReadOnlyList<GlobalSearchWindow.SearchHit> SearchAll(string query)
     {
+        // Пустой запрос — избранные и частые серверы: Ctrl+K → Enter подключает самый частый.
         if (string.IsNullOrWhiteSpace(query))
         {
-            return [];
+            return RankedConnections().Take(8).Select(ConnectionHit).ToList();
         }
+
+        // Серверы — первыми: совпадение с начала имени, затем по частоте подключений.
+        var connectionHits = _connections.Connections
+            .Where(c => MatchesConnection(c, query))
+            .OrderByDescending(c => c.Name.StartsWith(query, StringComparison.OrdinalIgnoreCase))
+            .ThenByDescending(c => c.IsFavorite)
+            .ThenByDescending(c => c.ConnectCount)
+            .ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Take(8)
+            .Select(ConnectionHit)
+            .ToList();
 
         var hits = new List<(DateTime SortAt, GlobalSearchWindow.SearchHit Hit)>();
 
@@ -1070,15 +1126,9 @@ public partial class MainWindow : Window
                 new GlobalSearchWindow.SearchHit("Задача", task.Title, TaskStatusText(task), () => EditTask(task))));
         }
 
-        foreach (var connection in _connections.Connections.Where(c =>
-                     c.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                     c.Address.Contains(query, StringComparison.OrdinalIgnoreCase)))
-        {
-            hits.Add((connection.CreatedAt,
-                new GlobalSearchWindow.SearchHit("Подключение", connection.Name, $"{connection.Type}: {connection.Address}", () => Connect(connection))));
-        }
-
-        return hits.OrderByDescending(x => x.SortAt).Select(x => x.Hit).Take(20).ToList();
+        return connectionHits
+            .Concat(hits.OrderByDescending(x => x.SortAt).Select(x => x.Hit).Take(14))
+            .ToList();
     }
 
 
@@ -1254,11 +1304,10 @@ public partial class MainWindow : Window
             _viewModes[scope] = mode;
             _viewScope = scope;
             refresh();
-        }, tip, 36);
-        ApplyButtonTone(button, tip, selected);
-        if (!selected)
+        }, tip, 32);
+        if (selected)
         {
-            StyleQuietIconButton(button);
+            button.SetResourceReference(BackgroundProperty, "ElevatedBgBrush");
         }
 
         button.ToolTip = tip;
@@ -1274,11 +1323,10 @@ public partial class MainWindow : Window
             _viewModes[scope] = listView ? ViewDisplayMode.List : ViewDisplayMode.Tile;
             _viewScope = scope;
             refresh();
-        }, text, 36);
-        ApplyButtonTone(button, text, selected);
-        if (!selected)
+        }, text, 32);
+        if (selected)
         {
-            StyleQuietIconButton(button);
+            button.SetResourceReference(BackgroundProperty, "ElevatedBgBrush");
         }
         button.ToolTip = text;
         return button;
@@ -1288,63 +1336,16 @@ public partial class MainWindow : Window
 
     private WpfButton FilterButton(string text, bool selected, Action action)
     {
+        // Фильтры и переключатели — сегменты дизайн-системы: выбранный светлый, остальные тихие.
         var button = new WpfButton
         {
             Content = text,
-            Style = (Style)FindResource("GhostButton"),
-            Height = IsRaycastUi ? 32 : 36,
-            MinWidth = IsRaycastUi ? 64 : 78,
-            MaxHeight = 36,
-            Padding = IsRaycastUi ? new Thickness(14, 5, 14, 5) : new Thickness(12, 6, 12, 6),
-            Margin = new Thickness(3),
-            VerticalAlignment = VerticalAlignment.Top,
-            HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
-            Cursor = System.Windows.Input.Cursors.Hand
+            Style = RequireStyle(selected ? "SegmentButtonActive" : "SegmentButton"),
+            Margin = new Thickness(0, 2, 2, 2),
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Left
         };
-
-        void ApplyVisual()
-        {
-            if (IsRaycastUi)
-            {
-                // Выбранный фильтр — светлая подложка и красный текст, а не сплошная красная заливка:
-                // так он не спорит с главной кнопкой действия.
-                button.Background = selected
-                    ? (WpfBrush)FindResource("ElevatedBgBrush")
-                    : System.Windows.Media.Brushes.Transparent;
-                button.BorderBrush = (WpfBrush)FindResource("BorderSubtleBrush");
-                button.BorderThickness = new Thickness(0);
-                button.Foreground = selected
-                    ? (WpfBrush)FindResource("AccentBrush")
-                    : (WpfBrush)FindResource("TextBrush");
-                button.FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal;
-            }
-            else
-            {
-                button.Background = selected
-                    ? (WpfBrush)FindResource("FilterBgBrush")
-                    : (WpfBrush)FindResource("GhostButtonBgBrush");
-                button.BorderBrush = selected
-                    ? (WpfBrush)FindResource("FilterBorderBrush")
-                    : (WpfBrush)FindResource("BorderMainBrush");
-                button.Foreground = (WpfBrush)FindResource("TextBrush");
-            }
-        }
-
-        ApplyVisual();
-        button.MouseEnter += (_, _) =>
-        {
-            if (IsRaycastUi && !selected)
-            {
-                button.Background = (WpfBrush)FindResource("NavHoverBgBrush");
-            }
-            else if (!IsRaycastUi)
-            {
-                button.Background = selected
-                    ? (WpfBrush)FindResource("FilterBgBrush")
-                    : (WpfBrush)FindResource("CardHoverBrush");
-            }
-        };
-        button.MouseLeave += (_, _) => ApplyVisual();
+        System.Windows.Automation.AutomationProperties.SetName(button, selected ? $"{text} (выбрано)" : text);
         button.Click += (_, _) => action();
         return button;
     }
@@ -1368,16 +1369,16 @@ public partial class MainWindow : Window
     {
         var row = new Border
         {
-            Background = (WpfBrush)FindResource("CardBrush"),
-            BorderBrush = ThemeBorderMain(),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(12, 7, 10, 7),
-            Margin = new Thickness(6, 2, 6, 2),
+            Background = (WpfBrush)FindResource("GhostButtonBgBrush"),
+            BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(DesignTokens.RadiusControl),
+            Padding = new Thickness(12, 6, 8, 6),
+            Margin = new Thickness(3, 2, 3, 2),
             HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch,
-            MinHeight = 40,
+            MinHeight = DesignTokens.RowHeight,
             Cursor = System.Windows.Input.Cursors.Hand
         };
+        AttachRowHover(row);
 
         var panel = new DockPanel();
         if (actions.Length > 0)
@@ -1409,7 +1410,11 @@ public partial class MainWindow : Window
             });
         }
 
-        panel.Children.Add(Text(title, 15, (WpfBrush)FindResource("TextBrush"), new Thickness(), FontWeights.SemiBold));
+        var titleText = Text(title, DesignTokens.FontBodyLarge, (WpfBrush)FindResource("TextBrush"), new Thickness(), FontWeights.SemiBold);
+        titleText.TextWrapping = TextWrapping.NoWrap;
+        titleText.TextTrimming = TextTrimming.CharacterEllipsis;
+        titleText.VerticalAlignment = VerticalAlignment.Center;
+        panel.Children.Add(titleText);
         row.Child = panel;
         row.MouseLeftButtonUp += (_, e) =>
         {
@@ -1420,6 +1425,37 @@ public partial class MainWindow : Window
             }
         };
         return row;
+    }
+
+    /// <summary>
+    /// Строка списка в стиле Raycast: одна поверхность, радиус 10, подсветка при наведении.
+    /// allowTile — в режиме «Плитки» строки встают сеткой фиксированной ширины (только для WrapPanel).
+    /// </summary>
+    private Border RaycastRowShell(bool allowTile = false)
+    {
+        var row = new Border
+        {
+            BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(DesignTokens.RadiusPanel),
+            Padding = new Thickness(14, 10, 8, 10),
+            Margin = new Thickness(0, 0, allowTile ? 8 : 0, 6),
+            Cursor = System.Windows.Input.Cursors.Hand
+        };
+        row.SetResourceReference(Border.BackgroundProperty, "CardBrush");
+        if (allowTile && IsTileView(_viewScope))
+        {
+            row.Width = 380;
+        }
+
+        AttachRowHover(row, "CardBrush");
+        return row;
+    }
+
+    /// <summary>Тихая подсветка строки списка при наведении (состояние, а не карточка).</summary>
+    private void AttachRowHover(Border row, string normalKey = "GhostButtonBgBrush")
+    {
+        row.MouseEnter += (_, _) => row.SetResourceReference(Border.BackgroundProperty, "NavHoverBgBrush");
+        row.MouseLeave += (_, _) => row.SetResourceReference(Border.BackgroundProperty, normalKey);
     }
 
     private Border ProjectEntityRow(string title, Action open, WpfBrush? marker, Action edit, Action delete)
@@ -1502,6 +1538,14 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (action.Action.StartsWith("messenger:", StringComparison.Ordinal))
+        {
+            ShowFromTray();
+            ShowMessengers();
+            _messengerWebApps?.ActivateApp(action.Action["messenger:".Length..]);
+            return;
+        }
+
         var task = _tasks.Tasks.FirstOrDefault(t => t.Id == action.TaskId);
         if (task is null)
         {
@@ -1577,12 +1621,12 @@ public partial class MainWindow : Window
         {
             Content = text,
             Style = (Style)FindResource(primary ? "PrimaryButton" : "GhostButton"),
-            Height = 36,
-            MinWidth = 78,
-            MaxHeight = 36,
-            Padding = new Thickness(12, 6, 12, 6),
-            Margin = new Thickness(3, 3, 3, 3),
-            VerticalAlignment = VerticalAlignment.Top,
+            Height = DesignTokens.ControlHeight,
+            MinWidth = 72,
+            MaxHeight = DesignTokens.ControlHeight,
+            Padding = new Thickness(14, 0, 14, 0),
+            Margin = new Thickness(3),
+            VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = System.Windows.HorizontalAlignment.Left
         };
         ApplyButtonTone(button, text, primary);
@@ -1636,6 +1680,8 @@ public partial class MainWindow : Window
 
         button.Background = (WpfBrush)FindResource(bgKey);
         button.BorderBrush = (WpfBrush)FindResource(borderKey);
+        // Стиль Raycast: без контуров у кнопок, смысл передают заливка и подпись.
+        button.BorderThickness = new Thickness(0);
         button.Foreground = primary && foregroundKey == "AccentForegroundBrush"
             ? WpfBrushes.White
             : (WpfBrush)FindResource(foregroundKey);
@@ -1663,9 +1709,6 @@ public partial class MainWindow : Window
     private WpfButton EditIconButton(Action action)
     {
         var button = IconButton("edit", action, "Редактировать", 30);
-        button.Background = (WpfBrush)FindResource("ElevatedBgBrush");
-        button.BorderBrush = (WpfBrush)FindResource("BorderMainBrush");
-        button.Foreground = (WpfBrush)FindResource("TextBrush");
         button.HorizontalAlignment = System.Windows.HorizontalAlignment.Right;
         button.VerticalAlignment = VerticalAlignment.Top;
         button.Margin = new Thickness(0);
@@ -1674,23 +1717,20 @@ public partial class MainWindow : Window
 
     private WpfButton IconButton(string iconName, Action action, string tooltip, double size = 32)
     {
+        // Кнопка-иконка дизайн-системы: без рамки и заливки, подложка только при наведении/нажатии.
         var button = new WpfButton
         {
-            Style = (Style)FindResource("GhostButton"),
-            Content = MakeIcon(iconName, Math.Max(12, size - 16)),
+            Style = RequireStyle("IconButton"),
+            Content = MakeIcon(iconName, Math.Clamp(size - 16, 12, 18)),
             Width = size,
             Height = size,
             MinWidth = size,
             MaxHeight = size,
             Padding = new Thickness(0),
-            Margin = new Thickness(3, 3, 3, 3),
-            Background = (WpfBrush)FindResource("PanelBrush"),
-            BorderBrush = (WpfBrush)FindResource("BorderMainBrush"),
-            Foreground = (WpfBrush)FindResource("IconBrush"),
-            BorderThickness = new Thickness(1),
+            Margin = new Thickness(2),
             Cursor = System.Windows.Input.Cursors.Hand,
             ToolTip = tooltip,
-            VerticalAlignment = VerticalAlignment.Top
+            VerticalAlignment = VerticalAlignment.Center
         };
         System.Windows.Automation.AutomationProperties.SetName(button, tooltip);
         button.Click += (_, _) => action();

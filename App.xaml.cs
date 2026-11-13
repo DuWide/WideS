@@ -4,18 +4,43 @@ namespace DevCockpit;
 
 public partial class App : System.Windows.Application
 {
+    /// <summary>Команда из командной строки (Jump List), которую главное окно выполнит после запуска.</summary>
+    public static string? PendingCommand { get; set; }
+
+    /// <summary>--connect &lt;id&gt; → «connect:id», --search → «search», --view &lt;раздел&gt; → «view:раздел».</summary>
+    private static string? ParseCommand(string[] args)
+    {
+        for (var i = 0; i < args.Length; i++)
+        {
+            var arg = args[i].Trim().ToLowerInvariant();
+            var next = i + 1 < args.Length ? args[i + 1].Trim() : "";
+            switch (arg)
+            {
+                case "--connect" when next.Length > 0: return "connect:" + next;
+                case "--view" when next.Length > 0: return "view:" + next;
+                case "--search": return "search";
+            }
+        }
+
+        return null;
+    }
+
     private void Application_Startup(object sender, System.Windows.StartupEventArgs e)
     {
         TaskNotificationService.Initialize();
         TaskNotificationService.RegisterApp();
 
+        var command = ParseCommand(e.Args);
         var smokeMode = Environment.GetEnvironmentVariable("WIDES_SMOKE") == "1";
         if (!smokeMode && !SingleInstanceService.TryAcquire())
         {
-            SingleInstanceService.NotifyExistingInstance();
+            // WideS уже запущен: передаём ему команду (подключиться к серверу из Jump List и т.п.).
+            SingleInstanceService.NotifyExistingInstance(command ?? "activate");
             Shutdown();
             return;
         }
+
+        PendingCommand = command;
 
         DispatcherUnhandledException += (_, args) =>
         {

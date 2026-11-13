@@ -23,7 +23,14 @@ public partial class ConnectionEditorWindow : Window
                 Login = source.Login,
                 EncryptedPassword = source.EncryptedPassword,
                 Comment = source.Comment,
-                WorkspaceId = source.WorkspaceId
+                WorkspaceId = source.WorkspaceId,
+                // Служебные поля не редактируются в окне, но не должны теряться при сохранении.
+                Tags = source.Tags,
+                CreatedAt = source.CreatedAt,
+                IsFavorite = source.IsFavorite,
+                LastConnectedAt = source.LastConnectedAt,
+                ConnectCount = source.ConnectCount,
+                Hotkey = source.Hotkey
             };
         LoadData();
     }
