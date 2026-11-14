@@ -10,12 +10,16 @@ public static class WebAppDefinitions
     public static WebAppDefinition WhatsApp { get; } = new(
         "WhatsApp",
         new Uri("https://web.whatsapp.com/"),
-        ["whatsapp.com"]);
+        ["whatsapp.com"],
+        MessengerCompactScript.Source);
 
     public static WebAppDefinition Telegram { get; } = new(
         "Telegram",
-        new Uri("https://web.telegram.org/"),
-        ["telegram.org"]);
+        // Закреплена версия K: у неё стабильная разметка колонок (#column-left / #column-center),
+        // на которую опирается компактный режим; вход в аккаунт уже сделан в ней.
+        new Uri("https://web.telegram.org/k/"),
+        ["telegram.org"],
+        MessengerCompactScript.Source);
 
     public static WebAppDefinition YouTubeMusic { get; } = new(
         "YouTube Music",
@@ -136,12 +140,49 @@ public sealed class MessengerWebAppsView : WpfUserControl, IWebNavigationHost, I
         _telegram.ZoomPercentChanged += ChildZoomChanged;
         _whatsApp.DocumentTitleChanged += (_, title) => SetUnread(WhatsAppKey, ParseUnread(title));
         _telegram.DocumentTitleChanged += (_, title) => SetUnread(TelegramKey, ParseUnread(title));
+        // Новый документ (перезагрузка страницы) — состояние режима передаём заново.
+        _whatsApp.DocumentReady += (_, _) => { _compactApplied.Remove(_whatsApp); ApplyCompact(_whatsApp); };
+        _telegram.DocumentReady += (_, _) => { _compactApplied.Remove(_telegram); ApplyCompact(_telegram); };
+        SizeChanged += (_, _) => ApplyCompact();
         Loaded += MessengerWebAppsView_Loaded;
         UpdateTabs();
     }
 
     public event EventHandler? NavigationStateChanged;
     public event EventHandler? ZoomPercentChanged;
+
+    private bool _compactEnabled = true;
+    private int _compactMaxWidth = 1000;
+    private readonly Dictionary<WebAppView, bool> _compactApplied = new();
+
+    /// <summary>Компактный режим для узкого окна (список или чат на всю ширину). Включён по умолчанию.</summary>
+    public void SetCompactMode(bool enabled, int maxWidth)
+    {
+        _compactEnabled = enabled;
+        _compactMaxWidth = maxWidth <= 0 ? 1000 : maxWidth;
+        _compactApplied.Clear();
+        ApplyCompact();
+    }
+
+    /// <summary>Узкое ли сейчас окно мессенджеров (ширина области в DIP не больше порога).</summary>
+    public bool IsCompactNow => _compactEnabled && ActualWidth >= 200 && ActualWidth <= _compactMaxWidth;
+
+    private void ApplyCompact()
+    {
+        ApplyCompact(_whatsApp);
+        ApplyCompact(_telegram);
+    }
+
+    private void ApplyCompact(WebAppView view)
+    {
+        if (_disposed) return;
+        // Пока вид в фоне (нулевая ширина) — оставляем то, что было (скрипт помнит последнее состояние).
+        if (ActualWidth < 200) return;
+        var compact = IsCompactNow;
+        if (_compactApplied.TryGetValue(view, out var applied) && applied == compact) return;
+        _compactApplied[view] = compact;
+        _ = view.RunScriptAsync($"window.__wides && window.__wides.setCompact({(compact ? "true" : "false")})");
+    }
 
     /// <summary>Сегмент «WhatsApp | Telegram» для шапки окна.</summary>
     public Border TabStrip { get; }
@@ -264,7 +305,8 @@ public sealed class MessengerWebAppsView : WpfUserControl, IWebNavigationHost, I
         var button = new WpfButton
         {
             Content = label,
-            MinWidth = 112,
+            MinWidth = 0,
+            Padding = new Thickness(10, 0, 10, 0),
             ToolTip = $"{title} ({hotkey})"
         };
         System.Windows.Automation.AutomationProperties.SetName(button, title);
@@ -286,6 +328,7 @@ public sealed class MessengerWebAppsView : WpfUserControl, IWebNavigationHost, I
     private void Activate(WebAppView view)
     {
         _activeView = view;
+        _compactApplied.Remove(view);
         _whatsApp.Visibility = view == _whatsApp ? Visibility.Visible : Visibility.Collapsed;
         _telegram.Visibility = view == _telegram ? Visibility.Visible : Visibility.Collapsed;
         UpdateTabs();

@@ -1,5 +1,5 @@
 #define MyAppName "WideS"
-#define MyAppVersion "2.1.1"
+#define MyAppVersion "2.2.0"
 #define MyAppPublisher "WideS"
 #define MyAppExeName "WideS.exe"
 #define MyAppSource "WideS-Setup\app"

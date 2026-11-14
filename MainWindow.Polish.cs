@@ -290,6 +290,10 @@ public partial class MainWindow
         _breadcrumb = breadcrumb ?? title;
         PageTitle.Text = title;
         PageTitle.ToolTip = null;
+        // 2.2.0: компактная шапка — только у мессенджеров; остальные разделы возвращают обычную.
+        if (!_immersiveMode) TitleBarRow.Height = new GridLength(56);
+        PageTitle.Visibility = Visibility.Visible;
+        WebZoomGroup.Visibility = Visibility.Visible;
         PageSubtitle.ToolTip = null;
         SetSubtitle(subtitle);
         HeaderActionsPanel.Children.Clear();

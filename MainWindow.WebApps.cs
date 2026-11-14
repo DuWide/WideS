@@ -33,7 +33,9 @@ public partial class MainWindow
     {
         EnterView("messengers");
         _viewScope = "messengers";
-        SetTitle("Мессенджеры", $"{AppHotkeys.Text("messengers.toggle")} — переключить · файлы можно перетащить в чат");
+        // 2.2.0: шапка ниже и без подзаголовка — чату больше места (подсказки — во всплывающих подсказках вкладок).
+        SetTitle("Мессенджеры", "");
+        TitleBarRow.Height = new GridLength(44);
         UseWebContentLayout();
 
         var view = EnsureMessengerView();
@@ -46,7 +48,20 @@ public partial class MainWindow
 
         ContentHost.Content = view;
         UpdateNavigationButtons();
+        UpdateMessengerHeaderDensity();
         ClearMessengerToastForActive();
+    }
+
+    /// <summary>
+    /// В узком окне шапка мессенджеров ужимается: сначала прячется масштаб (есть Ctrl + колесо мыши),
+    /// потом название раздела. Вкладки WhatsApp/Telegram, «домой» и «обновить» остаются.
+    /// </summary>
+    private void UpdateMessengerHeaderDensity()
+    {
+        if (_currentViewKey != "messengers") return;
+        var width = ContentChromeGrid.ActualWidth;
+        WebZoomGroup.Visibility = width > 0 && width < 860 ? Visibility.Collapsed : Visibility.Visible;
+        PageTitle.Visibility = width > 0 && width < 600 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void ShowMusic()

@@ -371,7 +371,7 @@
                             </Border>
                             <StackPanel x:Name="HeaderActionsPanel" Orientation="Horizontal" VerticalAlignment="Center" />
                             <StackPanel x:Name="WebToolsPanel" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed" Margin="8,0,0,0">
-                                <Border Style="{StaticResource SegmentHost}">
+                                <Border x:Name="WebZoomGroup" Style="{StaticResource SegmentHost}" Margin="0,0,6,0">
                                     <StackPanel Orientation="Horizontal">
                                         <Button x:Name="WebZoomOutButton" AutomationProperties.Name="Мельче" Style="{StaticResource SegmentButton}" Width="28" Padding="0"
                                                 ToolTip="Мельче (Ctrl + колесо мыши)" Click="WebZoomOut_Click" />
@@ -381,7 +381,7 @@
                                                 ToolTip="Крупнее (Ctrl + колесо мыши)" Click="WebZoomIn_Click" />
                                     </StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource SegmentHost}" Margin="6,0,0,0">
+                                <Border Style="{StaticResource SegmentHost}">
                                     <StackPanel Orientation="Horizontal">
                                         <Button x:Name="WebHomeButton" AutomationProperties.Name="Домой" Style="{StaticResource SegmentButton}" Width="28" Padding="0"
                                                 ToolTip="Домашняя страница сервиса" Click="WebHome_Click" />

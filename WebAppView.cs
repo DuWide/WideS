@@ -109,6 +109,24 @@ public sealed class WebAppView : WpfUserControl, IWebNavigationHost, IWebToolsHo
     /// <summary>Текущий заголовок страницы (пусто, пока браузер не запущен).</summary>
     public string DocumentTitle => _webView.CoreWebView2?.DocumentTitle ?? "";
 
+    /// <summary>Документ страницы готов (DOMContentLoaded или завершена навигация) — можно вызывать скрипты страницы.</summary>
+    public event EventHandler? DocumentReady;
+
+    /// <summary>Выполнить скрипт на открытой странице. Ошибки и отсутствие браузера молча игнорируются.</summary>
+    public async Task<string?> RunScriptAsync(string script)
+    {
+        var core = _webView.CoreWebView2;
+        if (core is null || _disposed) return null;
+        try
+        {
+            return await core.ExecuteScriptAsync(script);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     /// <summary>Нажата кнопка «Режим чтения» на панели инструментов.</summary>
     public event EventHandler? ReaderModeToggleRequested;
 
@@ -308,6 +326,7 @@ public sealed class WebAppView : WpfUserControl, IWebNavigationHost, IWebToolsHo
         core.SourceChanged += Core_SourceChanged;
         core.ContainsFullScreenElementChanged += Core_ContainsFullScreenElementChanged;
         core.DocumentTitleChanged += (_, _) => DocumentTitleChanged?.Invoke(this, core.DocumentTitle ?? "");
+        core.DOMContentLoaded += (_, _) => DocumentReady?.Invoke(this, EventArgs.Empty);
     }
 
     private void Core_SourceChanged(object? sender, CoreWebView2SourceChangedEventArgs e)
@@ -350,6 +369,7 @@ public sealed class WebAppView : WpfUserControl, IWebNavigationHost, IWebToolsHo
         }
 
         NavigationStateChanged?.Invoke(this, EventArgs.Empty);
+        if (e.IsSuccess) DocumentReady?.Invoke(this, EventArgs.Empty);
     }
 
     private void Core_NewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)

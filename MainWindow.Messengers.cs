@@ -26,6 +26,7 @@ public partial class MainWindow
             _messengerWebApps.ZoomPercentChanged += WebZoomChanged;
             _messengerWebApps.UnreadChanged += MessengerUnreadChanged;
             _messengerWebApps.ZoomPercent = _settings.WebAppZoomPercent;
+            _messengerWebApps.SetCompactMode(_settings.MessengerCompactMode, _settings.MessengerCompactWidth);
         }
 
         return _messengerWebApps;

@@ -119,6 +119,7 @@ public partial class MainWindow : Window
             UpdateResponsiveSidebar();
         };
         SizeChanged += (_, _) => UpdateResponsiveSidebar();
+        ContentChromeGrid.SizeChanged += (_, _) => UpdateMessengerHeaderDensity();
         TaskNotificationService.NotificationActivated += OnTaskNotificationActivated;
         ShowProjects();
         InitializeNowPlaying();

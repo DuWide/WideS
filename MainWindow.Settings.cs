@@ -250,6 +250,25 @@ public partial class MainWindow
                             SaveSettingsQuietly("фоновая загрузка мессенджеров");
                             if (v) ScheduleMessengerPreload();
                         }, "Фоновая загрузка мессенджеров")));
+                yield return SettingsGroup("Мессенджеры в узком окне",
+                    SettingRow("Компактный режим для узкого окна", "Как на телефоне: список чатов или открытый чат на всю ширину, с кнопкой «назад»",
+                        SettingSwitch(_settings.MessengerCompactMode, v =>
+                        {
+                            _settings.MessengerCompactMode = v;
+                            SaveSettingsQuietly("компактный режим мессенджеров");
+                            _messengerWebApps?.SetCompactMode(_settings.MessengerCompactMode, _settings.MessengerCompactWidth);
+                        }, "Компактный режим для узкого окна")),
+                    SettingRow("Включать, когда ширина чата меньше", "Ширина области мессенджера без боковой панели WideS",
+                        SettingCombo(
+                            [("800 px", "800"), ("900 px", "900"), ("1000 px", "1000"), ("1100 px", "1100"), ("1200 px", "1200"), ("1400 px", "1400"), ("Всегда", "10000")],
+                            _settings.MessengerCompactWidth.ToString(),
+                            v =>
+                            {
+                                if (!int.TryParse(v, out var width)) return;
+                                _settings.MessengerCompactWidth = width;
+                                SaveSettingsQuietly("порог компактного режима");
+                                _messengerWebApps?.SetCompactMode(_settings.MessengerCompactMode, _settings.MessengerCompactWidth);
+                            }, 160)));
                 break;
 
             case "hotkeys":
