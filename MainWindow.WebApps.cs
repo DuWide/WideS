@@ -33,7 +33,7 @@ public partial class MainWindow
     {
         EnterView("messengers");
         _viewScope = "messengers";
-        SetTitle("Мессенджеры", "Ctrl+Tab — переключить · файлы можно перетащить в чат");
+        SetTitle("Мессенджеры", $"{AppHotkeys.Text("messengers.toggle")} — переключить · файлы можно перетащить в чат");
         UseWebContentLayout();
 
         var view = EnsureMessengerView();
@@ -240,7 +240,7 @@ public partial class MainWindow
         // (Ctrl+1…9 остаются за разделами бокового меню.)
         if (_currentViewKey == "messengers" && _messengerWebApps is not null)
         {
-            if (e.Key == Key.Tab && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+            if (AppHotkeys.Matches("messengers.toggle", e))
             {
                 e.Handled = true;
                 _messengerWebApps.ToggleApp();
@@ -248,11 +248,11 @@ public partial class MainWindow
                 return;
             }
 
-            if (e.Key == Key.System && Keyboard.Modifiers == ModifierKeys.Alt &&
-                (e.SystemKey is Key.D1 or Key.NumPad1 or Key.D2 or Key.NumPad2))
+            var whatsApp = AppHotkeys.Matches("messengers.whatsapp", e);
+            if (whatsApp || AppHotkeys.Matches("messengers.telegram", e))
             {
                 e.Handled = true;
-                _messengerWebApps.ActivateApp(e.SystemKey is Key.D1 or Key.NumPad1
+                _messengerWebApps.ActivateApp(whatsApp
                     ? MessengerWebAppsView.WhatsAppKey
                     : MessengerWebAppsView.TelegramKey);
                 ClearMessengerToastForActive();
@@ -261,11 +261,11 @@ public partial class MainWindow
         }
 
         // Alt+← / Alt+→ — назад/вперёд (в веб-разделах — по истории страницы).
-        if (e.Key == Key.System && Keyboard.Modifiers == ModifierKeys.Alt &&
-            (e.SystemKey == Key.Left || e.SystemKey == Key.Right))
+        var goBack = AppHotkeys.Matches("nav.back", e);
+        if (goBack || AppHotkeys.Matches("nav.forward", e))
         {
             e.Handled = true;
-            if (e.SystemKey == Key.Left)
+            if (goBack)
             {
                 if (BackButton.IsEnabled) Back_Click(BackButton, new RoutedEventArgs());
             }
@@ -282,7 +282,7 @@ public partial class MainWindow
             return;
         }
 
-        if (e.Key == Key.F11 && Keyboard.Modifiers == ModifierKeys.None)
+        if (AppHotkeys.Matches("view.immersive", e))
         {
             e.Handled = true;
             var enable = !_immersiveMode;

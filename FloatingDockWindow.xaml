@@ -90,7 +90,7 @@
                                      AutomationProperties.Name="Сервер: введите имя и нажмите Enter"
                                      ToolTip="Введите имя сервера — Enter подключает, ↑↓ — выбрать"
                                      TextChanged="ServerSearch_TextChanged" PreviewKeyDown="ServerSearch_PreviewKeyDown"
-                                     GotKeyboardFocus="ServerSearch_GotKeyboardFocus" />
+                                     GotKeyboardFocus="ServerSearch_GotKeyboardFocus" PreviewMouseLeftButtonDown="ServerSearch_PreviewMouseLeftButtonDown" />
                             <TextBlock x:Name="ServerSearchHint" Text="Подключиться к серверу…" Margin="41,0,56,0" VerticalAlignment="Center" FontSize="14"
                                        Foreground="{DynamicResource SubtleBrush}" IsHitTestVisible="False" />
                             <Border Style="{StaticResource KeyHint}" HorizontalAlignment="Right" Margin="0,0,10,0" IsHitTestVisible="False">

@@ -29,6 +29,7 @@ public partial class App : System.Windows.Application
     {
         TaskNotificationService.Initialize();
         TaskNotificationService.RegisterApp();
+        EditorWindowHelper.HookFitToWorkAreaForAllWindows();
 
         var command = ParseCommand(e.Args);
         var smokeMode = Environment.GetEnvironmentVariable("WIDES_SMOKE") == "1";

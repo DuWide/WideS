@@ -96,7 +96,7 @@ public partial class MainWindow
                 visible = [];
                 list.Children.Add(string.IsNullOrWhiteSpace(query) && _connectionTypeFilter == "Все"
                     ? EmptyState("nav-connections", "Подключений пока нет",
-                        "Добавьте сервер RDP или AnyDesk — он появится в поиске (Ctrl+K), в Dock, в трее и на значке панели задач.",
+                        $"Добавьте сервер RDP или AnyDesk — он появится в поиске ({AppHotkeys.Text("global.search")}), в Dock, в трее и на значке панели задач.",
                         PrimaryAction("Новое подключение", "plus", AddConnection))
                     : EmptyState("search", "Ничего не найдено", "Измените запрос или выберите другой тип подключения."));
                 inspectorHost.Content = ConnectionInspectorEmpty();
@@ -398,8 +398,7 @@ public partial class MainWindow
 
         if (!string.IsNullOrEmpty(item.EncryptedPassword))
         {
-            var reveal = IconButton("eye", () => ShowConnectionPassword(item), "Показать пароль", 28);
-            fields.Children.Add(InspectorField("Пароль", "••••••••••", mono: true, extra: reveal));
+            fields.Children.Add(PasswordInspectorField(item));
         }
 
         if (!string.IsNullOrWhiteSpace(item.Comment))
@@ -444,6 +443,66 @@ public partial class MainWindow
     }
 
     /// <summary>Строка поля карточки: подпись сверху, значение (моноширинное для адресов) и действие справа.</summary>
+    private Guid? _revealPasswordFor;
+
+    /// <summary>
+    /// 2.1.1: пароль в карточке — точки; «глаз» показывает его прямо в поле (повторно — скрывает),
+    /// через 30 секунд пароль снова прячется. Копирование — рядом, без отдельного окна.
+    /// </summary>
+    private FrameworkElement PasswordInspectorField(ConnectionItem item)
+    {
+        const string Mask = "••••••••••";
+        var grid = new Grid { Margin = new Thickness(0, 0, 0, 2), MinHeight = 44 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 4, 0, 4) };
+        var caption = new TextBlock { Text = "Пароль", FontSize = 11.5 };
+        caption.SetResourceReference(TextBlock.ForegroundProperty, "SubtleBrush");
+        texts.Children.Add(caption);
+        var value = new TextBlock
+        {
+            Text = Mask,
+            FontSize = 13,
+            Margin = new Thickness(0, 2, 0, 0),
+            FontFamily = (System.Windows.Media.FontFamily)FindResource("MonoFont"),
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        texts.Children.Add(value);
+        grid.Children.Add(texts);
+
+        var revealed = false;
+        var hideTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        var eye = new WpfButton { Style = RequireStyle("IconButtonSmall") };
+        void Apply()
+        {
+            value.Text = revealed ? SecretService.Unprotect(item.EncryptedPassword) : Mask;
+            eye.Content = UiIconFactory.CreateInherit(revealed ? "eye-off" : "eye", 14);
+            eye.ToolTip = revealed ? "Скрыть пароль" : "Показать пароль (скроется через 30 с)";
+            System.Windows.Automation.AutomationProperties.SetName(eye, revealed ? "Скрыть пароль" : "Показать пароль");
+            if (revealed) hideTimer.Start(); else hideTimer.Stop();
+        }
+
+        hideTimer.Tick += (_, _) => { revealed = false; Apply(); };
+        value.Unloaded += (_, _) => hideTimer.Stop();
+        eye.Click += (_, _) => { revealed = !revealed; Apply(); };
+        revealed = _revealPasswordFor == item.Id;
+        _revealPasswordFor = null;
+        Apply();
+
+        var right = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        right.Children.Add(eye);
+        right.Children.Add(IconButton("copy", () =>
+        {
+            ClipboardSecretService.CopySecret(SecretService.Unprotect(item.EncryptedPassword));
+            AddLog("OK", $"Пароль скопирован: {item.Name}");
+        }, "Копировать пароль", 28));
+        Grid.SetColumn(right, 1);
+        grid.Children.Add(right);
+        var wrapBorder = new Border { Child = grid, BorderThickness = new Thickness(0, 0, 0, 1) };
+        wrapBorder.SetResourceReference(Border.BorderBrushProperty, "HairlineBrush");
+        return wrapBorder;
+    }
+
     private FrameworkElement InspectorField(string label, string? value, bool mono = false, bool wrap = false, Action? copy = null, UIElement? extra = null)
     {
         var grid = new Grid { Margin = new Thickness(0, 0, 0, 2), MinHeight = 44 };
@@ -491,7 +550,19 @@ public partial class MainWindow
         };
         if (!string.IsNullOrEmpty(item.EncryptedPassword))
         {
-            items.Add(("Показать пароль", () => ShowConnectionPassword(item)));
+            items.Add(("Показать пароль", () =>
+            {
+                if (_currentViewKey == "connections")
+                {
+                    _selectedConnectionId = item.Id;
+                    _revealPasswordFor = item.Id;
+                    ShowConnections();
+                }
+                else
+                {
+                    ShowConnectionPassword(item);
+                }
+            }));
         }
         items.Add(("Удалить…", () => DeleteConnection(item)));
         return items.ToArray();

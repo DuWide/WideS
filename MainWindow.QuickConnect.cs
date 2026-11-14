@@ -105,7 +105,7 @@ public partial class MainWindow
 
             jumpList.JumpItems.Add(new JumpTask
             {
-                Title = "Поиск и подключение (Ctrl+K)",
+                Title = $"Поиск и подключение ({AppHotkeys.Text("global.search")})",
                 Description = "Найти сервер по имени и подключиться",
                 ApplicationPath = exe,
                 Arguments = "--search",
@@ -209,7 +209,7 @@ public partial class MainWindow
             menu.Items.Add(entry);
         }
 
-        var search = new Forms.ToolStripMenuItem("Найти сервер…") { ShortcutKeyDisplayString = "Ctrl+K" };
+        var search = new Forms.ToolStripMenuItem("Найти сервер…") { ShortcutKeyDisplayString = AppHotkeys.Get("global.search") };
         search.Click += (_, _) => Dispatcher.BeginInvoke(() => { ShowFromTray(); ShowGlobalSearch(); });
         menu.Items.Add(search);
         menu.Items.Add(new Forms.ToolStripSeparator());
@@ -258,7 +258,6 @@ public partial class MainWindow
 
     // ---------- Горячие клавиши на подключение ----------
 
-    private static readonly string[] ReservedHotkeys = ["Alt+F1", "Alt+F2", "Ctrl+Alt+Space", "Ctrl+K"];
 
     private void RegisterConnectionHotkeys()
     {
@@ -308,23 +307,14 @@ public partial class MainWindow
 
     private void EditConnectionHotkey(ConnectionItem item)
     {
-        var dialog = new HotkeyCaptureWindow(item.Name, item.Hotkey) { Owner = this };
-        if (dialog.ShowDialog() != true) return;
-        var value = dialog.Result;
-        if (!string.IsNullOrEmpty(value))
+        var captured = CaptureHotkey($"Горячая клавиша для «{item.Name}»", item.Hotkey);
+        if (captured is null) return;
+        var value = string.IsNullOrEmpty(captured) ? "" : AppHotkeys.Normalize(captured);
+        var conflict = FindHotkeyConflict(value, exceptConnectionId: item.Id);
+        if (conflict is not null)
         {
-            if (ReservedHotkeys.Contains(value, StringComparer.OrdinalIgnoreCase))
-            {
-                WpfMessageBox.Show(this, $"{value} уже занята самим WideS. Выберите другое сочетание.", "Горячая клавиша");
-                return;
-            }
-
-            var other = _connections.Connections.FirstOrDefault(c => c.Id != item.Id && string.Equals(c.Hotkey, value, StringComparison.OrdinalIgnoreCase));
-            if (other is not null)
-            {
-                WpfMessageBox.Show(this, $"{value} уже назначена подключению «{other.Name}».", "Горячая клавиша");
-                return;
-            }
+            WpfMessageBox.Show(this, $"{AppHotkeys.Pretty(value)} уже занято: {conflict}. Выберите другое сочетание.", "Горячая клавиша");
+            return;
         }
 
         item.Hotkey = value;
@@ -387,8 +377,11 @@ public sealed class HotkeyCaptureWindow : Window
 
     public string Result { get; private set; } = "";
 
-    public HotkeyCaptureWindow(string connectionName, string current)
+    private readonly bool _allowNoModifier;
+
+    public HotkeyCaptureWindow(string title, string current, bool allowNoModifier = false)
     {
+        _allowNoModifier = allowNoModifier;
         Title = "Горячая клавиша";
         Width = 420;
         SizeToContent = SizeToContent.Height;
@@ -403,14 +396,16 @@ public sealed class HotkeyCaptureWindow : Window
         var stack = new StackPanel { Margin = new Thickness(20, 18, 20, 16) };
         stack.Children.Add(new TextBlock
         {
-            Text = $"Горячая клавиша для «{connectionName}»",
+            Text = title,
             FontSize = DesignTokens.FontTitle,
             FontWeight = FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis
         });
         var hint = new TextBlock
         {
-            Text = "Нажмите сочетание с Ctrl или Alt, например Ctrl+Alt+2. Работает из любого окна, даже когда WideS свёрнут.",
+            Text = allowNoModifier
+                ? "Нажмите клавишу или сочетание, например F11 или Ctrl+Shift+F. Enter — сохранить, Esc — отмена."
+                : "Нажмите сочетание с Ctrl или Alt, например Ctrl+Alt+2. Enter — сохранить, Esc — отмена, Backspace — убрать.",
             FontSize = DesignTokens.FontSmall,
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 6, 0, 14)
@@ -491,7 +486,7 @@ public sealed class HotkeyCaptureWindow : Window
         }
 
         var modifiers = Keyboard.Modifiers;
-        if ((modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) == 0)
+        if (!_allowNoModifier && (modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) == 0)
         {
             _combo.Text = "Нужен Ctrl или Alt";
             return;

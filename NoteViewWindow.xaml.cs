@@ -28,6 +28,7 @@ public partial class NoteViewWindow : Window
         BodyText.Text = _originalText;
         BodyText.TextChanged += (_, _) => UpdateDirty();
         PreviewKeyDown += OnPreviewKeyDown;
+        SaveHintText.Text = $"{AppHotkeys.Text("note.save")} — сохранить";
         Loaded += (_, _) =>
         {
             BodyText.Focus();
@@ -47,7 +48,7 @@ public partial class NoteViewWindow : Window
 
     private void OnPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control)
+        if (AppHotkeys.Matches("note.save", e))
         {
             e.Handled = true;
             if (IsDirty && TrySave()) Close();

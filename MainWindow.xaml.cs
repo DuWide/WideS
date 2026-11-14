@@ -28,10 +28,6 @@ public partial class MainWindow : Window
     private const int WmHotkey = 0x0312;
     private const uint ModAlt = 0x0001;
     private const uint ModControl = 0x0002;
-    private const uint VkF1 = 0x70;
-    private const uint VkF2 = 0x71;
-    private const uint VkK = 0x4B;
-    private const uint VkSpace = 0x20;
 
     private readonly ProjectStore _projectStore = new();
     private readonly JsonFileStore<NotesStoreData> _notesStore = new(AppPaths.NotesJson);
@@ -386,6 +382,8 @@ public partial class MainWindow : Window
         _notes = _notesStore.Load();
         _connections = _connectionsStore.Load();
         _settings = _settingsStore.Load();
+        _settings.Hotkeys ??= new();
+        AppHotkeys.Load(_settings.Hotkeys);
         _tasks = _tasksStore.Load();
         _activity = _activityStore.Load();
         _templates = _templatesStore.Load();
@@ -610,11 +608,8 @@ public partial class MainWindow : Window
         WindowBoundsService.RestorePlacement(this, _settings.MainWindowPlacement);
         // 1360×860 DIP при масштабе 150% на ноутбуке 1920×1080 больше экрана — ужимаем до рабочей области.
         WindowBoundsService.EnsureVisible(this);
-        var handle = new WindowInteropHelper(this).Handle;
-        RegisterHotKey(handle, HotkeyNewNote, ModAlt, VkF1);
-        RegisterHotKey(handle, HotkeyNewTask, ModAlt, VkF2);
-        RegisterHotKey(handle, HotkeyDock, ModAlt | ModControl, VkSpace);
-        RegisterHotKey(handle, HotkeySearch, ModControl, VkK);
+        RegisterAppGlobalHotkeys();
+        RefreshHotkeyHints();
     }
 
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
@@ -632,10 +627,7 @@ public partial class MainWindow : Window
         }
 
         var handle = new WindowInteropHelper(this).Handle;
-        UnregisterHotKey(handle, HotkeyNewNote);
-        UnregisterHotKey(handle, HotkeyNewTask);
-        UnregisterHotKey(handle, HotkeyDock);
-        UnregisterHotKey(handle, HotkeySearch);
+        UnregisterAppGlobalHotkeys(handle);
         UnregisterConnectionHotkeys(handle);
         _hwndSource?.RemoveHook(WndProc);
         SaveWindowPlacement();

@@ -82,6 +82,9 @@ public sealed class AppSettingsData
     /// <summary>Хэш пароля входа (PBKDF2-SHA256 с солью), см. SecretService.HashPassword.</summary>
     public string LoginPasswordHash { get; set; } = "";
     public bool DisableLogin { get; set; }
+
+    /// <summary>2.1.1: свои сочетания клавиш (id → «Ctrl+Alt+Space»; пусто — отключено). См. AppHotkeys.</summary>
+    public Dictionary<string, string> Hotkeys { get; set; } = new();
     public bool IsFirstRunConfigured { get; set; }
     public string DockPosition { get; set; } = "Center";
     public bool DockAutoHide { get; set; }

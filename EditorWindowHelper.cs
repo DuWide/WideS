@@ -12,6 +12,68 @@ public static class EditorWindowHelper
 
     public static void MinimizeWindow(Window window) => window.WindowState = WindowState.Minimized;
 
+    /// <summary>
+    /// 2.1.1: окно целиком внутри рабочей области своего монитора (без панели задач):
+    /// высота/ширина не больше экрана, края не уходят за границы. keepBottom — растущее окно
+    /// у нижнего края (напоминание) поднимается вверх, а не уезжает под панель задач.
+    /// </summary>
+    public static void FitToWorkArea(Window window, bool keepBottom = false)
+    {
+        if (window.WindowState != WindowState.Normal) return;
+        var source = PresentationSource.FromVisual(window);
+        var handle = new WindowInteropHelper(window).Handle;
+        if (source?.CompositionTarget is null || handle == IntPtr.Zero) return;
+        var area = System.Windows.Forms.Screen.FromHandle(handle).WorkingArea;
+        var fromDevice = source.CompositionTarget.TransformFromDevice;
+        var topLeft = fromDevice.Transform(new System.Windows.Point(area.Left, area.Top));
+        var bottomRight = fromDevice.Transform(new System.Windows.Point(area.Right, area.Bottom));
+        const double gap = 8;
+        var maxWidth = bottomRight.X - topLeft.X - gap * 2;
+        var maxHeight = bottomRight.Y - topLeft.Y - gap * 2;
+        if (maxWidth <= 100 || maxHeight <= 100) return;
+
+        var width = window.ActualWidth > 0 ? window.ActualWidth : window.Width;
+        var height = window.ActualHeight > 0 ? window.ActualHeight : window.Height;
+        if (double.IsNaN(width) || double.IsNaN(height)) return;
+        if (window.MaxHeight > maxHeight) window.MaxHeight = maxHeight;
+        if (window.MaxWidth > maxWidth) window.MaxWidth = maxWidth;
+        if (window.MinHeight > maxHeight) window.MinHeight = maxHeight;
+        if (window.MinWidth > maxWidth) window.MinWidth = maxWidth;
+        if (height > maxHeight) { height = maxHeight; if (window.SizeToContent is SizeToContent.Manual or SizeToContent.Width) window.Height = height; }
+        if (width > maxWidth) { width = maxWidth; if (window.SizeToContent is SizeToContent.Manual or SizeToContent.Height) window.Width = width; }
+
+        var left = window.Left;
+        var top = window.Top;
+        if (keepBottom) top = bottomRight.Y - gap - height;
+        if (double.IsNaN(left) || double.IsNaN(top)) return;
+        left = Math.Min(Math.Max(left, topLeft.X + gap), bottomRight.X - gap - width);
+        top = Math.Min(Math.Max(top, topLeft.Y + gap), bottomRight.Y - gap - height);
+        if (Math.Abs(left - window.Left) > 0.5) window.Left = left;
+        if (Math.Abs(top - window.Top) > 0.5) window.Top = top;
+    }
+
+    private static bool _fitHooked;
+
+    /// <summary>Подключить FitToWorkArea ко всем окнам приложения, кроме главного и Dock (у них своё размещение).</summary>
+    public static void HookFitToWorkAreaForAllWindows()
+    {
+        if (_fitHooked) return;
+        _fitHooked = true;
+        static bool Eligible(object sender) => sender is Window w && w is not MainWindow && w is not FloatingDockWindow;
+        EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler((sender, _) =>
+        {
+            if (!Eligible(sender)) return;
+            var w = (Window)sender;
+            w.Dispatcher.BeginInvoke(() => FitToWorkArea(w), System.Windows.Threading.DispatcherPriority.Loaded);
+        }));
+        EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.SizeChangedEvent, new SizeChangedEventHandler((sender, e) =>
+        {
+            if (!Eligible(sender) || !e.HeightChanged || !((Window)sender).IsLoaded) return;
+            var w = (Window)sender;
+            w.Dispatcher.BeginInvoke(() => FitToWorkArea(w), System.Windows.Threading.DispatcherPriority.Loaded);
+        }));
+    }
+
     private sealed class RollUpState
     {
         public double Height;

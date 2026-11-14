@@ -246,7 +246,7 @@ public partial class MainWindow
         {
             "connections" => SecondaryAction("Подключение", "plus", AddConnection, "Новое подключение"),
             "tools" => MetaText(ProjectStatusKey(project) == "Active" ? "Проект активный" : "Проект не активный"),
-            _ => SecondaryAction("Заметка", "plus", () => AddNote(), "Новая заметка (Alt+F1)")
+            _ => SecondaryAction("Заметка", "plus", () => AddNote(), $"Новая заметка ({AppHotkeys.Text("global.note")})")
         };
         var tabs = Segmented(
         [

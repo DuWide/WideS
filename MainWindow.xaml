@@ -244,7 +244,7 @@
                             <TextBlock x:Name="GlobalSearchLabel" Grid.Column="1" Text="Поиск" Margin="8,0,0,0" FontSize="13"
                                        Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                             <Border x:Name="GlobalSearchKeyHint" Grid.Column="2" Style="{StaticResource KeyHint}">
-                                <TextBlock Text="Ctrl K" FontSize="10.5" Foreground="{DynamicResource SubtleBrush}" />
+                                <TextBlock x:Name="SearchHotkeyHint" Text="Ctrl K" FontSize="10.5" Foreground="{DynamicResource SubtleBrush}" />
                             </Border>
                         </Grid>
                     </Button>

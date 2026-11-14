@@ -22,7 +22,8 @@ public partial class TaskReminderWindow : Window
         {
             var area = SystemParameters.WorkArea;
             Left = area.Right - Width - 18;
-            Top = area.Bottom - Height - 18;
+            Top = area.Bottom - ActualHeight - 18;
+            EditorWindowHelper.FitToWorkArea(this, keepBottom: true);
         };
     }
 
@@ -37,7 +38,7 @@ public partial class TaskReminderWindow : Window
         if (SnoozeList.Visibility != Visibility.Visible)
         {
             SnoozeList.Visibility = Visibility.Visible;
-            Height = 400;
+            Dispatcher.BeginInvoke(() => EditorWindowHelper.FitToWorkArea(this, keepBottom: true), System.Windows.Threading.DispatcherPriority.Loaded);
             return;
         }
 

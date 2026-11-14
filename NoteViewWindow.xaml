@@ -67,7 +67,7 @@
                     </StackPanel>
                 </Border>
                 <TextBlock Grid.Row="0" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,0,12" FontSize="11.5"
-                           Foreground="{DynamicResource SubtleBrush}" Text="Ctrl+S — сохранить" />
+                           Foreground="{DynamicResource SubtleBrush}" x:Name="SaveHintText" Text="Ctrl+S — сохранить" />
                 <TextBox x:Name="BodyText" Grid.Row="1" TextWrapping="Wrap" AcceptsReturn="True" AcceptsTab="True"
                          VerticalScrollBarVisibility="Auto" FontFamily="{StaticResource MonoFont}" FontSize="13.5" Padding="12,10" />
                 <Border x:Name="PreviewArea" Grid.Row="1" Visibility="Collapsed" Background="{DynamicResource SurfaceSunkenBrush}"

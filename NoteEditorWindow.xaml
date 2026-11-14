@@ -81,7 +81,7 @@
 
             <Border x:Name="FooterBar" Grid.Row="2" Style="{StaticResource DialogFooter}">
                 <Grid Margin="20,0">
-                    <TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource SubtleBrush}" Text="Ctrl+S — сохранить  ·  Esc — закрыть" />
+                    <TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource SubtleBrush}" x:Name="SaveHintText" Text="Ctrl+S — сохранить  ·  Esc — закрыть" />
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <Button Style="{StaticResource SubtleButton}" Click="Copy_Click" Margin="0,0,8,0" ToolTip="Копировать текст">
                             <StackPanel Orientation="Horizontal">

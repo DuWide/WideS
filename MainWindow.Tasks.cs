@@ -33,7 +33,7 @@ public partial class MainWindow
         SetTitle("Задачи", overdue > 0
             ? $"{plannedCount + runningCount} активных · {overdue} просрочено"
             : $"{plannedCount + runningCount} активных · {doneCount} выполнено");
-        SetHeaderActions(PrimaryAction("Новая задача", "plus", () => AddTask(), "Новая задача (Alt+F2)"));
+        SetHeaderActions(PrimaryAction("Новая задача", "plus", () => AddTask(), $"Новая задача ({AppHotkeys.Text("global.task")})"));
         UseFixedContentLayout();
 
         var root = new Grid();
@@ -89,7 +89,7 @@ public partial class MainWindow
                 list.Children.Add(query.Length > 0
                     ? EmptyState("search", "Ничего не найдено", $"Нет задач по запросу «{query}».")
                     : EmptyState("nav-tasks", _taskTab == "Выполнено" ? "Выполненных пока нет" : "Задач нет",
-                        "Создайте задачу кнопкой справа сверху или Alt+F2 из любого окна.",
+                        $"Создайте задачу кнопкой справа сверху или {AppHotkeys.Text("global.task")} из любого окна.",
                         PrimaryAction("Новая задача", "plus", () => AddTask())));
                 return;
             }
@@ -330,6 +330,11 @@ public partial class MainWindow
 
     private void UpdateActiveTaskPill()
     {
+        // 2.1.1: плашка активной задачи в шапке убрана по просьбе пользователя — статус «В работе» виден в разделе «Задачи».
+        ActiveTaskPill.Visibility = Visibility.Collapsed;
+        _activeTaskPillId = null;
+        _pillTimer.Stop();
+        if (ActiveTaskPill.Visibility == Visibility.Collapsed) return;
         var task = _tasks.Tasks.FirstOrDefault(IsTaskRunning)
                    ?? (_trackedTaskId is { } trackedId
                        ? _tasks.Tasks.FirstOrDefault(t => t.Id == trackedId && IsTaskPaused(t))

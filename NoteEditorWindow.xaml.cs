@@ -43,6 +43,7 @@ public partial class NoteEditorWindow : Window
         HeaderTitle.Text = string.IsNullOrWhiteSpace(Note.Title) ? "Новая заметка" : Note.Title;
         TitleBox.TextChanged += (_, _) => HeaderTitle.Text = string.IsNullOrWhiteSpace(TitleBox.Text) ? "Новая заметка" : TitleBox.Text.Trim();
         PreviewKeyDown += OnPreviewKeyDown;
+        SaveHintText.Text = $"{AppHotkeys.Text("note.save")} — сохранить  ·  Esc — закрыть";
         Loaded += (_, _) =>
         {
             if (string.IsNullOrWhiteSpace(TitleBox.Text)) TitleBox.Focus();
@@ -52,7 +53,7 @@ public partial class NoteEditorWindow : Window
 
     private void OnPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (e.Key == System.Windows.Input.Key.S && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control)
+        if (AppHotkeys.Matches("note.save", e))
         {
             e.Handled = true;
             if (TrySave(showValidationErrors: true)) Close();

@@ -227,13 +227,13 @@ public partial class MainWindow
 
             case "dock":
                 yield return SettingsGroup(null,
-                    SettingRow("Положение", "Где появляется панель по Ctrl+Alt+Space",
+                    SettingRow("Положение", $"Где появляется панель по {AppHotkeys.Text("global.dock")}",
                         SettingCombo([("По центру внизу экрана", "Center"), ("Над треем, справа", "Tray")], _settings.DockPosition,
                             v => { _settings.DockPosition = v; SaveSettingsQuietly("положение Dock"); })),
                     SettingRow("Автоскрытие", "Прятать панель, когда фокус уходит в другое окно",
                         SettingSwitch(_settings.DockAutoHide, v => { _settings.DockAutoHide = v; SaveSettingsQuietly("автоскрытие Dock"); }, "Автоскрытие Dock")));
                 yield return SettingsGroup("Как пользоваться",
-                    SettingRow("Подключиться к серверу", "Ctrl+Alt+Space → начните печатать имя → Enter. Результаты раскрываются прямо из панели.", HotkeyChip("Ctrl Alt Space")),
+                    SettingRow("Подключиться к серверу", $"{AppHotkeys.Text("global.dock")} → начните печатать имя → Enter. Список открывается, когда вы печатаете, щёлкаете в поле или нажимаете ↓.", HotkeyChip(AppHotkeys.Text("global.dock").Replace("+", " "))),
                     SettingRow("Избранные серверы", "Звёздочка в «Подключениях» — сервер появится чипом на панели", null));
                 break;
 
@@ -253,6 +253,10 @@ public partial class MainWindow
                 break;
 
             case "hotkeys":
+                foreach (var block in BuildHotkeySettings()) yield return block;
+                break;
+
+            case "hotkeys-legacy":
                 yield return SettingsGroup("Везде",
                     SettingRow("Floating Dock", "Поиск и подключение к серверу", HotkeyChip("Ctrl Alt Space")),
                     SettingRow("Новая заметка", null, HotkeyChip("Alt F1")),

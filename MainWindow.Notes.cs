@@ -66,7 +66,7 @@ public partial class MainWindow
             : $"{all.Count} {Plural(all.Count, "заметка", "заметки", "заметок")}" + (important > 0 ? $" · важных {important}" : ""));
         SetHeaderActions(
             project is null ? null : SecondaryAction("Импорт TXT", "upload", () => ManualImportTxtNotes(project)),
-            PrimaryAction("Новая заметка", "plus", () => AddNote(), "Alt+F1 — из любого окна"));
+            PrimaryAction("Новая заметка", "plus", () => AddNote(), $"{AppHotkeys.Text("global.note")} — из любого окна"));
         UseFixedContentLayout();
 
         var root = new Grid();
@@ -112,7 +112,7 @@ public partial class MainWindow
             if (items.Count == 0)
             {
                 list.Children.Add(all.Count == 0
-                    ? EmptyState("nav-notes", "Заметок пока нет", "Создайте первую — или нажмите Alt+F1 в любом окне Windows.",
+                    ? EmptyState("nav-notes", "Заметок пока нет", $"Создайте первую — или нажмите {AppHotkeys.Text("global.note")} в любом окне Windows.",
                         PrimaryAction("Новая заметка", "plus", () => AddNote()))
                     : EmptyState("search", "Ничего не найдено", "Поиск идёт по заголовкам, категориям и тегам."));
             }
@@ -123,24 +123,38 @@ public partial class MainWindow
                 if (pinned.Count > 0)
                 {
                     list.Children.Add(SectionHeader("Важные", pinned.Count, first: true));
-                    list.Children.Add(GroupPanel(pinned.Select(n => (UIElement)NoteRow(n, Select))));
+                    list.Children.Add(GroupPanel(pinned.Select(n => (UIElement)NoteRow(n, Select, InlineEdit))));
                 }
 
                 if (rest.Count > 0)
                 {
                     list.Children.Add(SectionHeader(_notesFilter == "important" ? "Важные" : "Все заметки", rest.Count, first: list.Children.Count == 0));
-                    list.Children.Add(GroupPanel(rest.Select(n => (UIElement)NoteRow(n, Select))));
+                    list.Children.Add(GroupPanel(rest.Select(n => (UIElement)NoteRow(n, Select, InlineEdit))));
                 }
             }
 
             var selected = all.FirstOrDefault(n => n.Id == _selectedNoteId);
-            previewHost.Content = selected is null ? NotePreviewEmpty(all.Count) : NotePreview(selected);
+            previewHost.Content = selected is null ? NotePreviewEmpty(all.Count) : NotePreview(selected, Render);
         }
 
         void Select(NoteItem note)
         {
+            if (_inlineEditNoteId is { } editing && editing != note.Id) _inlineEditNoteId = null;
             _selectedNoteId = note.Id;
             Render();
+        }
+
+        // «Изменить» — редактирование прямо в панели предпросмотра; если панель скрыта (узкое окно) — в отдельном окне.
+        void InlineEdit(NoteItem note)
+        {
+            if (!previewHost.IsVisible)
+            {
+                EditNote(note);
+                return;
+            }
+
+            _inlineEditNoteId = note.Id;
+            Select(note);
         }
 
         search = SearchBox("Поиск по заголовку, категории и тегам", Render);
@@ -165,8 +179,9 @@ public partial class MainWindow
         else ShowProjectNotes(project);
     }
 
-    private Border NoteRow(NoteItem note, Action<NoteItem> select)
+    private Border NoteRow(NoteItem note, Action<NoteItem> select, Action<NoteItem>? edit = null)
     {
+        edit ??= EditNote;
         var tile = note.IsImportant
             ? IconTile("zap", 36, "AccentSoftBgBrush", "AccentBrush")
             : IconTile("file-text", 36);
@@ -175,7 +190,7 @@ public partial class MainWindow
         var row = EntityRow(tile, string.IsNullOrWhiteSpace(note.Title) ? "(без заголовка)" : note.Title, subtitle, meta,
             [
                 IconButton("open", () => ViewNote(note), "Открыть в окне", 28),
-                IconButton("edit", () => EditNote(note), "Изменить", 28),
+                IconButton("edit", () => edit(note), "Изменить", 28),
                 RowOverflowButton(("Копировать текст", () => Copy(note.Text, $"Текст скопирован: {note.Title}")), ("Удалить", () => DeleteNote(note)))
             ],
             () => select(note),
@@ -206,8 +221,12 @@ public partial class MainWindow
     };
 
     /// <summary>Предпросмотр выбранной заметки: заголовок, мета и текст; действия — в шапке панели.</summary>
-    private FrameworkElement NotePreview(NoteItem note)
+    private Guid? _inlineEditNoteId;
+
+    private FrameworkElement NotePreview(NoteItem note, Action refresh)
     {
+        if (_inlineEditNoteId == note.Id) return NoteInlineEditor(note, refresh);
+
         var grid = new Grid();
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -231,7 +250,7 @@ public partial class MainWindow
         var actions = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
         actions.Children.Add(IconButton("copy", () => Copy(note.Text, $"Текст скопирован: {note.Title}"), "Копировать текст"));
         actions.Children.Add(IconButton("open", () => ViewNote(note), "Открыть в окне"));
-        var edit = SecondaryAction("Изменить", "edit", () => EditNote(note));
+        var edit = SecondaryAction("Изменить", "edit", () => { _inlineEditNoteId = note.Id; refresh(); }, "Редактировать здесь");
         edit.Margin = new Thickness(6, 0, 0, 0);
         actions.Children.Add(edit);
         Grid.SetColumn(actions, 1);
@@ -256,6 +275,102 @@ public partial class MainWindow
         grid.Children.Add(divider);
 
         return new Border { Style = RequireStyle("Card"), Padding = new Thickness(20), Child = grid };
+    }
+
+    /// <summary>2.1.1: редактор заметки в панели предпросмотра — заголовок и текст, Ctrl+S сохраняет, Esc отменяет.</summary>
+    private FrameworkElement NoteInlineEditor(NoteItem note, Action refresh)
+    {
+        var grid = new Grid();
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        var title = new WpfTextBox { Text = note.Title, FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 12) };
+        System.Windows.Automation.AutomationProperties.SetName(title, "Заголовок заметки");
+        grid.Children.Add(title);
+        var text = new WpfTextBox
+        {
+            Text = note.Text,
+            AcceptsReturn = true,
+            AcceptsTab = true,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalContentAlignment = VerticalAlignment.Top,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            FontFamily = (System.Windows.Media.FontFamily)FindResource("MonoFont"),
+            FontSize = 13.5,
+            Padding = new Thickness(12, 10, 12, 10)
+        };
+        System.Windows.Automation.AutomationProperties.SetName(text, "Текст заметки");
+        Grid.SetRow(text, 1);
+        grid.Children.Add(text);
+
+        bool Dirty() => title.Text.Trim() != note.Title || (text.Text ?? "") != (note.Text ?? "");
+        void Save()
+        {
+            if (string.IsNullOrWhiteSpace(title.Text))
+            {
+                WpfMessageBox.Show(this, "Укажите заголовок заметки.", "WideS");
+                return;
+            }
+
+            if (Dirty())
+            {
+                note.Title = title.Text.Trim();
+                note.Text = text.Text;
+                note.UpdatedAt = DateTime.Now;
+                _notesStore.Save(_notes);
+                AddLog("OK", $"Заметка изменена: {note.Title}");
+            }
+
+            _inlineEditNoteId = null;
+            refresh();
+        }
+
+        void Cancel()
+        {
+            if (Dirty() && WpfMessageBox.Show(this, "Отменить изменения в заметке?", "WideS", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            _inlineEditNoteId = null;
+            refresh();
+        }
+
+        var footer = new Grid { Margin = new Thickness(0, 12, 0, 0) };
+        footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var hint = MetaText($"{AppHotkeys.Text("note.save")} — сохранить  ·  Esc — отмена");
+        hint.VerticalAlignment = VerticalAlignment.Center;
+        footer.Children.Add(hint);
+        var buttons = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+        buttons.Children.Add(IconButton("open", () => { _inlineEditNoteId = null; refresh(); EditNote(note); }, "Открыть в отдельном окне"));
+        var cancel = SecondaryAction("Отмена", null, Cancel);
+        cancel.Margin = new Thickness(6, 0, 8, 0);
+        buttons.Children.Add(cancel);
+        buttons.Children.Add(PrimaryAction("Сохранить", "check", Save));
+        Grid.SetColumn(buttons, 1);
+        footer.Children.Add(buttons);
+        Grid.SetRow(footer, 2);
+        grid.Children.Add(footer);
+
+        var card = new Border { Style = RequireStyle("Card"), Padding = new Thickness(20), Child = grid };
+        card.PreviewKeyDown += (_, e) =>
+        {
+            if (AppHotkeys.Matches("note.save", e))
+            {
+                e.Handled = true;
+                Save();
+            }
+            else if (e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                Cancel();
+            }
+        };
+        card.Loaded += (_, _) =>
+        {
+            text.Focus();
+            text.CaretIndex = text.Text.Length;
+        };
+        return card;
     }
 
     private void AddNote(bool forceCommon = false)

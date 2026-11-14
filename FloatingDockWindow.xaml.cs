@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -52,6 +52,7 @@ public partial class FloatingDockWindow : Window
         };
         Closing += (_, e) => { if (!e.Cancel) _closing = true; };
         Loaded += (_, _) => PositionDock();
+        RefreshHotkeyHints();
         // Окно растёт вверх при раскрытии результатов: низ панели остаётся на месте.
         SizeChanged += (_, _) => { if (IsVisible) PositionDock(); };
 
@@ -208,7 +209,14 @@ public partial class FloatingDockWindow : Window
         ServerSearchHint.Visibility = query.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    // 2.1.1: фокус в поле при открытии Dock НЕ раскрывает список — можно сразу печатать, а список
+    // появляется, когда начали вводить текст, щёлкнули по полю или нажали ↓.
     private void ServerSearch_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        RenderServerList();
+    }
+
+    private void ServerSearch_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         RenderServerList();
         OpenResults();
@@ -217,7 +225,7 @@ public partial class FloatingDockWindow : Window
     private void ServerSearch_TextChanged(object sender, TextChangedEventArgs e)
     {
         RenderServerList();
-        OpenResults();
+        if (ServerSearchBox.Text.Length > 0) OpenResults();
     }
 
     /// <summary>Раскрыть результаты внутри панели (плавное появление, без отдельного всплывающего окна).</summary>
@@ -247,13 +255,18 @@ public partial class FloatingDockWindow : Window
     {
         switch (e.Key)
         {
+            case Key.Down when ResultsPanel.Visibility != Visibility.Visible:
+                RenderServerList();
+                OpenResults();
+                e.Handled = true;
+                break;
             case Key.Down or Key.Up when ServerList.Items.Count > 0:
                 ServerList.SelectedIndex = Math.Clamp(ServerList.SelectedIndex + (e.Key == Key.Down ? 1 : -1), 0, ServerList.Items.Count - 1);
                 ServerList.ScrollIntoView(ServerList.SelectedItem);
                 e.Handled = true;
                 break;
             case Key.Enter:
-                if (ServerList.SelectedItem is ListBoxItem { Tag: ConnectionItem item })
+                if (ResultsPanel.Visibility == Visibility.Visible && ServerList.SelectedItem is ListBoxItem { Tag: ConnectionItem item })
                 {
                     if ((Keyboard.Modifiers & ModifierKeys.Control) != 0)
                     {
@@ -304,7 +317,6 @@ public partial class FloatingDockWindow : Window
     {
         ServerSearchBox.Text = "";
         CloseResults();
-        Keyboard.ClearFocus();
     }
 
     public async void ShowDock()
@@ -467,5 +479,13 @@ public partial class FloatingDockWindow : Window
             source = VisualTreeHelper.GetParent(source);
         }
         return false;
+    }
+
+    /// <summary>2.1.1: подсказки с сочетаниями из настроек «Горячие клавиши».</summary>
+    public void RefreshHotkeyHints()
+    {
+        TaskButton.ToolTip = $"Новая задача ({AppHotkeys.Text("global.task")})";
+        NoteButton.ToolTip = $"Новая заметка ({AppHotkeys.Text("global.note")})";
+        HideButton.ToolTip = $"Скрыть панель ({AppHotkeys.Text("global.dock")})";
     }
 }

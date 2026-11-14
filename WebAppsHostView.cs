@@ -118,8 +118,8 @@ public sealed class MessengerWebAppsView : WpfUserControl, IWebNavigationHost, I
         // Вкладки живут в шапке окна WideS (сегмент рядом с заголовком), а не отдельной полосой над чатом:
         // браузеру достаётся вся высота.
         var tabs = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        _whatsAppTab = TabButton(WhatsAppKey, "Alt+1", "message", _whatsApp);
-        _telegramTab = TabButton(TelegramKey, "Alt+2", "telegram", _telegram);
+        _whatsAppTab = TabButton(WhatsAppKey, AppHotkeys.Text("messengers.whatsapp"), "message", _whatsApp);
+        _telegramTab = TabButton(TelegramKey, AppHotkeys.Text("messengers.telegram"), "telegram", _telegram);
         tabs.Children.Add(_whatsAppTab);
         tabs.Children.Add(_telegramTab);
         TabStrip = new Border { Child = tabs, VerticalAlignment = VerticalAlignment.Center };
