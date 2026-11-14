@@ -42,7 +42,7 @@ public static class ConnectionService
 
         try
         {
-            var rdpPath = RdpHelper.GetRdpFilePath(connection.Id);
+            var rdpPath = RdpHelper.GetRdpLaunchPath(connection.Id, connection.Name);
 
             if (!string.IsNullOrWhiteSpace(login) && !string.IsNullOrWhiteSpace(password))
             {
@@ -76,13 +76,33 @@ public static class ConnectionService
     private static void LaunchMstsc(string argument)
     {
         var isFile = argument.EndsWith(".rdp", StringComparison.OrdinalIgnoreCase);
-        var process = Process.Start(new ProcessStartInfo
+        Process process;
+        try
         {
-            FileName = "mstsc.exe",
-            Arguments = isFile ? $"\"{argument}\"" : argument,
-            UseShellExecute = true
-        }) ?? throw new InvalidOperationException("mstsc.exe не запустился.");
+            process = Process.Start(new ProcessStartInfo
+            {
+                FileName = "mstsc.exe",
+                Arguments = isFile ? $"\"{argument}\"" : argument,
+                UseShellExecute = true
+            }) ?? throw new InvalidOperationException("mstsc.exe не запустился.");
+        }
+        catch
+        {
+            if (isFile) RdpHelper.DeleteLaunchFile(argument);
+            throw;
+        }
+
         WindowPlacementService.MoveProcessToPrimaryAsync(process, "mstsc");
+        if (isFile)
+        {
+            // Окно mstsc закрыто — файл запуска и его папка больше не нужны.
+            _ = Task.Run(async () =>
+            {
+                try { await process.WaitForExitAsync(); } catch { }
+                await Task.Delay(TimeSpan.FromSeconds(30));
+                RdpHelper.DeleteLaunchFile(argument);
+            });
+        }
     }
 
     public static string DeleteRdpCredentials(ConnectionItem connection)

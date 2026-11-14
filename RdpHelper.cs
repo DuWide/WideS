@@ -71,12 +71,92 @@ internal static class RdpHelper
         return Convert.ToBase64String(protectedBytes);
     }
 
-    public static string GetRdpFilePath(Guid connectionId)
+    private static string RdpRoot => Path.Combine(AppPaths.DataDirectory, "rdp");
+
+    /// <summary>
+    /// Путь к .rdp для одного запуска: своя подпапка на каждый запуск (одновременные подключения не мешают
+    /// друг другу), а имя файла — имя подключения. mstsc берёт заголовок окна из имени файла, поэтому
+    /// в панели задач и Alt+Tab видно «WS3 — …», а не GUID.
+    /// </summary>
+    public static string GetRdpLaunchPath(Guid connectionId, string connectionName)
     {
-        var dir = Path.Combine(AppPaths.DataDirectory, "rdp");
+        SweepOldLaunchFolders();
+        var dir = Path.Combine(RdpRoot, $"{connectionId:N}-{DateTime.Now:yyyyMMddHHmmss}-{Guid.NewGuid().ToString("N")[..6]}");
         Directory.CreateDirectory(dir);
-        return Path.Combine(dir, $"{connectionId:N}.rdp");
+        return Path.Combine(dir, SafeFileName(connectionName) + ".rdp");
     }
+
+    /// <summary>Имя подключения → допустимое имя файла: без запрещённых символов, точек и пробелов по краям.</summary>
+    public static string SafeFileName(string? name)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var sb = new StringBuilder();
+        foreach (var ch in (name ?? "").Trim())
+        {
+            if (invalid.Contains(ch) || char.IsControl(ch)) sb.Append(' ');
+            else sb.Append(ch);
+        }
+
+        var result = System.Text.RegularExpressions.Regex.Replace(sb.ToString(), @"\s+", " ").Trim().Trim('.', ' ');
+        if (result.Length > 60) result = result[..60].TrimEnd('.', ' ');
+        var stem = result.Split('.')[0].ToUpperInvariant();
+        string[] reserved = ["CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+            "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"];
+        if (result.Length == 0) return "RDP";
+        return reserved.Contains(stem) ? "_" + result : result;
+    }
+
+    /// <summary>Удалить файл запуска и его подпапку (если пуста).</summary>
+    public static void DeleteLaunchFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path)) File.Delete(path);
+            var dir = Path.GetDirectoryName(path);
+            if (dir is not null && Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any() &&
+                !string.Equals(Path.GetFullPath(dir).TrimEnd('\\'), Path.GetFullPath(RdpRoot).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+            {
+                Directory.Delete(dir);
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    /// <summary>Подстраховка: папки запусков старше суток (mstsc давно прочитал файл) и пустые папки убираются.</summary>
+    private static void SweepOldLaunchFolders()
+    {
+        try
+        {
+            if (!Directory.Exists(RdpRoot)) return;
+            // Файлы старого формата (rdp\\<id>.rdp, до 2.2.2) старше суток.
+            foreach (var file in Directory.EnumerateFiles(RdpRoot, "*.rdp"))
+            {
+                try { if (File.GetLastWriteTime(file) < DateTime.Now.AddDays(-1)) File.Delete(file); } catch { }
+            }
+
+            foreach (var dir in Directory.EnumerateDirectories(RdpRoot))
+            {
+                try
+                {
+                    var created = Directory.GetCreationTime(dir);
+                    var empty = !Directory.EnumerateFileSystemEntries(dir).Any();
+                    // Пустую папку не трогаем первые минуты: в неё может как раз записываться файл другого запуска.
+                    if ((empty && created < DateTime.Now.AddMinutes(-5)) || created < DateTime.Now.AddDays(-1)) Directory.Delete(dir, true);
+                }
+                catch
+                {
+                }
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    /// <summary>Старое место файла (до 2.2.2): rdp\&lt;id&gt;.rdp.</summary>
+    private static string LegacyRdpFilePath(Guid connectionId) => Path.Combine(RdpRoot, $"{connectionId:N}.rdp");
 
     public static void WriteRdpFile(string path, string host, int port, string login, string? password)
     {
@@ -138,10 +218,16 @@ internal static class RdpHelper
 
     public static void DeleteRdpFile(Guid connectionId)
     {
-        var path = GetRdpFilePath(connectionId);
-        if (File.Exists(path))
+        var legacy = LegacyRdpFilePath(connectionId);
+        if (File.Exists(legacy))
         {
-            File.Delete(path);
+            File.Delete(legacy);
+        }
+
+        if (!Directory.Exists(RdpRoot)) return;
+        foreach (var dir in Directory.EnumerateDirectories(RdpRoot, $"{connectionId:N}-*"))
+        {
+            try { Directory.Delete(dir, true); } catch { }
         }
     }
 }
