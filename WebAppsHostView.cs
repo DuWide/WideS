@@ -184,6 +184,20 @@ public sealed class MessengerWebAppsView : WpfUserControl, IWebNavigationHost, I
         _ = view.RunScriptAsync($"window.__wides && window.__wides.setCompact({(compact ? "true" : "false")})");
     }
 
+    /// <summary>Диагностика раскладки мессенджеров: размеры и CSS-свойства элементов страниц, без текста.</summary>
+    public async Task<string> DumpGeometryAsync(int simWidth)
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (var (name, view) in new[] { ("wa", _whatsApp), ("tg", _telegram) })
+        {
+            var json = await view.RunScriptAsync(
+                $"window.__wides && window.__wides.geometry ? window.__wides.geometry({simWidth}) : 'null'");
+            sb.Append(name).Append('\t').AppendLine(json ?? "null");
+        }
+
+        return sb.ToString();
+    }
+
     /// <summary>Сегмент «WhatsApp | Telegram» для шапки окна.</summary>
     public Border TabStrip { get; }
 

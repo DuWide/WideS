@@ -1,7 +1,7 @@
 ﻿namespace DevCockpit;
 
 /// <summary>
-/// 2.2.0: компактный режим WhatsApp Web и Telegram Web (K) для узкого окна WideS — как на телефоне:
+/// 2.2.0/2.2.1: компактный режим WhatsApp Web и Telegram Web (K) для узкого окна WideS — как на телефоне:
 /// либо список чатов, либо открытый чат на всю ширину с кнопкой «назад». Скрипт внедряется в каждую
 /// страницу сервиса; WideS включает режим вызовом window.__wides.setCompact(true|false) по ширине окна.
 /// Если нужного элемента на странице нет, скрипт ничего не делает.
@@ -42,13 +42,23 @@ public static class MessengerCompactScript
               `${L} #column-left.is-collapsed .sidebar-header-search-trigger { display: none !important; }`
             ] : [
               // WhatsApp Web: колонки помечаются скриптом (классы у WhatsApp меняются), стили — по своим атрибутам.
-              `${P} [data-wides-wa-anc], ${P} [data-wides-wa="host"] { min-width: 0 !important; }`,
-              `${P} [data-wides-wa="host"] { display: flex !important; }`,
+              `${P} [data-wides-wa-anc], ${P} [data-wides-wa="host"] { min-width: 0 !important; max-width: 100% !important; }`,
+              `${P} [data-wides-wa="host"] { display: flex !important; grid-template-columns: none !important; overflow: hidden !important; }`,
               `${L} [data-wides-wa="main"] { display: none !important; }`,
               `${L} [data-wides-wa="list"] { flex: 1 1 auto !important; max-width: none !important; width: auto !important; min-width: 0 !important; }`,
               `${C} [data-wides-wa="list"], ${C} [data-wides-wa="nav"] { display: none !important; }`,
-              `${C} [data-wides-wa="main"] { flex: 1 1 auto !important; max-width: none !important; width: auto !important; min-width: 0 !important; }`,
-              `${C} #main header { padding-inline-start: 52px !important; }`
+              `${C} [data-wides-wa="main"] { flex: 1 1 0 !important; max-width: 100% !important; width: 100% !important; min-width: 0 !important; border-inline-width: 0 !important; }`,
+              // Сам чат и его шапка/лента/поле ввода — не шире видимой области.
+              `${C} #main, ${C} #main > *, ${C} #main > header, ${C} #main > footer, ${C} #main footer > * { min-width: 0 !important; max-width: 100% !important; box-sizing: border-box !important; }`,
+              `${C} #main { width: 100% !important; }`,
+              `${C} #main header { padding-inline-start: 52px !important; }`,
+              // Слои выдвижных панелей WhatsApp повторяют раскладку колонок (слот списка + слот чата) и рисуют
+              // свои границы поверх чата. В узком режиме: слот скрытой колонки убираем, второй — на всю ширину.
+              `${P} [data-wides-wa="layer"], ${P} [data-wides-wa-slot] { border-inline-width: 0 !important; box-shadow: none !important; }`,
+              `${C} [data-wides-wa="layer"] { left: 0 !important; right: 0 !important; inset-inline: 0 !important; width: 100% !important; max-width: 100% !important;` +
+                ' min-width: 0 !important; margin-inline: 0 !important; padding-inline: 0 !important; grid-template-columns: none !important; }',
+              `${C} [data-wides-wa-slot="side"], ${L} [data-wides-wa-slot="main"] { display: none !important; }`,
+              `${C} [data-wides-wa-slot="main"], ${L} [data-wides-wa-slot="side"] { flex: 1 1 0 !important; width: auto !important; max-width: none !important; min-width: 0 !important; margin-inline: 0 !important; }`
             ];
             css.push(
               `#wides-back { display: none; position: fixed; z-index: 2147483000; top: ${site === 'tg' ? 18 : 12}px; left: ${site === 'tg' ? 14 : 8}px;` +
@@ -146,6 +156,86 @@ public static class MessengerCompactScript
               }
             }
 
+            // Слои выдвижных панелей — абсолютно позиционированные соседи колонок.
+            function tagLayers() {
+              const hostEl = document.querySelector('[data-wides-wa="host"]');
+              if (!hostEl) return;
+              for (const ch of hostEl.children) {
+                const a = ch.getAttribute('data-wides-wa');
+                if (a && a !== 'layer') continue;
+                const pos = getComputedStyle(ch).position;
+                if (pos !== 'absolute' && pos !== 'fixed') { if (a) ch.removeAttribute('data-wides-wa'); continue; }
+                if (!a) ch.setAttribute('data-wides-wa', 'layer');
+                if (ch.children.length < 2) continue;
+                for (const k of ch.children) {
+                  if (k.hasAttribute('data-wides-wa-slot')) continue;
+                  const grow = parseFloat(getComputedStyle(k).flexGrow) || 0;
+                  k.setAttribute('data-wides-wa-slot', grow > 0 ? 'main' : 'side');
+                }
+              }
+            }
+
+            // Диагностика раскладки: только размеры, позиции и CSS-свойства элементов, без текста.
+            // simW > 0 — временно сузить контейнер приложения до simW px (синхронно, без отрисовки).
+            function geometry(simW) {
+              const out = { site, compact: state.compact, view: state.view, vw: innerWidth, vh: innerHeight, sim: simW || 0, chain: [], host: [], overflow: [], lines: [] };
+              const info = (el, role) => {
+                const r = el.getBoundingClientRect();
+                const cs = getComputedStyle(el);
+                return { role: role || '', tag: el.tagName.toLowerCase(), id: /^[a-z-]{1,24}$/i.test(el.id) ? el.id : '',
+                  wa: el.getAttribute('data-wides-wa') || '', slot: el.getAttribute('data-wides-wa-slot') || '',
+                  x: Math.round(r.left), w: Math.round(r.width), y: Math.round(r.top), h: Math.round(r.height),
+                  pos: cs.position, disp: cs.display, width: cs.width, minW: cs.minWidth, maxW: cs.maxWidth, flex: cs.flex,
+                  gtc: cs.gridTemplateColumns === 'none' ? '' : cs.gridTemplateColumns, left: cs.left, ml: cs.marginLeft, pl: cs.paddingLeft,
+                  bl: cs.borderLeftStyle === 'none' ? '' : cs.borderLeftWidth, br: cs.borderRightStyle === 'none' ? '' : cs.borderRightWidth,
+                  sw: el.scrollWidth, cw: el.clientWidth };
+              };
+              const app = site === 'wa' ? (document.getElementById('app') || document.body) : document.body;
+              let restore = null;
+              if (simW > 0 && app) {
+                const old = app.getAttribute('style');
+                app.style.setProperty('width', simW + 'px', 'important');
+                app.style.setProperty('max-width', simW + 'px', 'important');
+                restore = () => { if (old === null) app.removeAttribute('style'); else app.setAttribute('style', old); };
+              }
+              try {
+                if (site === 'wa') { tagWhatsApp(); tagLayers(); }
+                const main = site === 'wa' ? document.getElementById('main') : document.getElementById('column-center');
+                const limit = simW > 0 ? simW : innerWidth;
+                if (main) {
+                  for (let el = main; el && el !== document.documentElement; el = el.parentElement) out.chain.push(info(el, 'chain'));
+                  const mr = main.getBoundingClientRect();
+                  const right = Math.min(mr.right, limit) + 1;
+                  const seen = [];
+                  for (const el of main.querySelectorAll('*')) {
+                    if (out.overflow.length >= 40) break;
+                    const r = el.getBoundingClientRect();
+                    if (r.width <= 0 || r.height <= 0 || r.right <= right) continue;
+                    if (seen.some(s => s.contains(el))) continue;
+                    seen.push(el);
+                    out.overflow.push(info(el, 'overflow'));
+                  }
+                }
+                const hostEl = document.querySelector('[data-wides-wa="host"]');
+                if (hostEl) for (const ch of hostEl.children) {
+                  out.host.push(info(ch, 'host-child'));
+                  for (const k of ch.children) if (k.getBoundingClientRect().height > 200) out.host.push(info(k, 'host-grandchild'));
+                }
+                for (const el of document.body.querySelectorAll('*')) {
+                  if (out.lines.length >= 40) break;
+                  const r = el.getBoundingClientRect();
+                  if (r.height < innerHeight * 0.6 || r.width <= 0 || r.left >= limit || r.right <= 0) continue;
+                  const cs = getComputedStyle(el);
+                  if (cs.visibility === 'hidden') continue;
+                  const b = (cs.borderLeftStyle !== 'none' && parseFloat(cs.borderLeftWidth) > 0) || (cs.borderRightStyle !== 'none' && parseFloat(cs.borderRightWidth) > 0);
+                  const pseudo = ['::before', '::after'].some(p => { const c = getComputedStyle(el, p); return c.content !== 'none' && c.content !== 'normal' && parseFloat(c.height) > 100; });
+                  const thin = r.width <= 4;
+                  if (b || pseudo || thin) out.lines.push(Object.assign(info(el, 'line'), { pseudo, thin }));
+                }
+              } finally { if (restore) restore(); }
+              return JSON.stringify(out);
+            }
+
             function apply() {
               const root = document.documentElement;
               if (!root) return;
@@ -156,7 +246,7 @@ public static class MessengerCompactScript
               }
               addStyle();
               backButton();
-              if (site === 'wa') tagWhatsApp();
+              if (site === 'wa') { tagWhatsApp(); tagLayers(); }
               if (state.view === 'chat' && !chatOpen()) state.view = 'list';
               root.setAttribute('data-wides-compact', '');
               if (root.getAttribute('data-wides-view') !== state.view) {
@@ -219,6 +309,7 @@ public static class MessengerCompactScript
                 return state.compact ? state.view : 'off';
               },
               showList() { setView('list'); },
+              geometry(simW) { try { return geometry(+simW || 0); } catch (e) { return JSON.stringify({ error: String(e && e.name) }); } },
               state() { return (state.compact ? 'on:' : 'off:') + state.view + (site === 'wa' ? ':' + !!document.querySelector('[data-wides-wa="main"]') : ''); }
             };
           } catch (e) { }

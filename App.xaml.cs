@@ -19,6 +19,7 @@ public partial class App : System.Windows.Application
                 case "--connect" when next.Length > 0: return "connect:" + next;
                 case "--view" when next.Length > 0: return "view:" + next;
                 case "--search": return "search";
+                case "--diag-geometry": return "diag:geometry:" + (int.TryParse(next, out var w) ? w : 0);
             }
         }
 

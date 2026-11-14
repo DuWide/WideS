@@ -162,6 +162,15 @@ public partial class MainWindow
             return;
         }
 
+        // Диагностика раскладки мессенджеров (только геометрия) — в %TEMP%\wides-geometry.txt, окно не трогаем.
+        if (payload.StartsWith("diag:geometry:", StringComparison.OrdinalIgnoreCase))
+        {
+            if (_messengerWebApps is null) return;
+            _ = int.TryParse(payload["diag:geometry:".Length..], out var simWidth);
+            _ = DumpMessengerGeometryAsync(_messengerWebApps, simWidth);
+            return;
+        }
+
         if (payload.Equals("search", StringComparison.OrdinalIgnoreCase))
         {
             ShowFromTray();
@@ -177,6 +186,18 @@ public partial class MainWindow
         }
 
         ShowFromTray();
+    }
+
+    private static async Task DumpMessengerGeometryAsync(MessengerWebAppsView view, int simWidth)
+    {
+        try
+        {
+            var text = await view.DumpGeometryAsync(simWidth);
+            await System.IO.File.WriteAllTextAsync(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wides-geometry.txt"), text);
+        }
+        catch
+        {
+        }
     }
 
     // ---------- Меню трея ----------
