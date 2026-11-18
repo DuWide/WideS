@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     private const int HotkeyNewTask = 1002;
     private const int HotkeyDock = 1003;
     private const int HotkeySearch = 1004;
+    private const int HotkeyScreenshot = 1005;
     private const int WmHotkey = 0x0312;
     private const uint ModAlt = 0x0001;
     private const uint ModControl = 0x0002;
@@ -228,6 +229,12 @@ public partial class MainWindow : Window
 
     private void ToggleDock()
     {
+        if (UseRadialDock)
+        {
+            ToggleRadialMenu();
+            return;
+        }
+
         _dockWindow ??= new FloatingDockWindow(
             _mediaService,
             () => AddTask(forceCommon: true),
@@ -661,6 +668,11 @@ public partial class MainWindow : Window
                 ToggleDock();
                 handled = true;
             }
+            else if (id == HotkeyScreenshot)
+            {
+                StartScreenshot();
+                handled = true;
+            }
             else if (id == HotkeySearch)
             {
                 ShowFromTray();
@@ -874,6 +886,8 @@ public partial class MainWindow : Window
 
     private void ActivateView(string key, bool historyNavigation = false)
     {
+        // 2.3.0: выключенный в настройках раздел не открывается (история, Jump List, Ctrl+цифра).
+        if (!SectionEnabled(key)) key = "projects";
         _isHistoryNavigation = historyNavigation;
         try
         {

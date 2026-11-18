@@ -35,7 +35,7 @@ public partial class MainWindow
     /// <summary>Через несколько секунд после запуска загружаем WhatsApp и Telegram в фоне — для счётчиков и уведомлений.</summary>
     private void ScheduleMessengerPreload()
     {
-        if (!_settings.PreloadMessengers)
+        if (!_settings.PreloadMessengers || !_settings.ShowMessengersSection)
         {
             return;
         }
@@ -44,7 +44,7 @@ public partial class MainWindow
         timer.Tick += (_, _) =>
         {
             timer.Stop();
-            if (_messengerWebApps is not null)
+            if (_messengerWebApps is not null || !_settings.ShowMessengersSection)
             {
                 return;
             }

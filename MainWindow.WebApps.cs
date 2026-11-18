@@ -106,14 +106,14 @@ public partial class MainWindow
     {
         EnterView("manga");
         _viewScope = "manga";
-        SetTitle("Манга", "MangaLib · F11 — режим чтения · A/D — листать");
+        SetTitle("Манга", $"{SiteDomain(MangaHomeUri().Host)} · F11 — режим чтения · A/D — листать");
         UseWebContentLayout();
 
         if (_mangaWebApp is null)
         {
-            _mangaWebApp = new WebAppView(WebAppDefinitions.MangaLib, showToolbar: true, enableReaderMode: true);
+            _mangaWebApp = new WebAppView(MangaDefinition(), showToolbar: true, enableReaderMode: true);
             // Продолжаем с той страницы (главы), на которой остановились в прошлый раз.
-            if (Uri.TryCreate(_settings.MangaLibLastUrl, UriKind.Absolute, out var last) && IsRememberableMangaUri(last))
+            if (Uri.TryCreate(_settings.MangaLibLastUrl, UriKind.Absolute, out var last) && IsRememberableMangaPage(last))
             {
                 _mangaWebApp.StartUri = last;
             }
@@ -146,22 +146,10 @@ public partial class MainWindow
         _settingsStore.Save(_settings);
     }
 
-    private static bool IsRememberableMangaUri(Uri uri)
-    {
-        var host = uri.Host;
-        var isMangaLib = host.Equals("mangalib.me", StringComparison.OrdinalIgnoreCase) ||
-                         host.EndsWith(".mangalib.me", StringComparison.OrdinalIgnoreCase) ||
-                         host.Equals("mangalib.org", StringComparison.OrdinalIgnoreCase) ||
-                         host.EndsWith(".mangalib.org", StringComparison.OrdinalIgnoreCase);
-        return uri.Scheme == Uri.UriSchemeHttps &&
-               isMangaLib &&
-               !uri.AbsolutePath.Contains("/auth", StringComparison.OrdinalIgnoreCase);
-    }
-
     /// <summary>При листании глав адрес меняется часто — сохраняем не чаще раза в 3 секунды.</summary>
     private void MangaPageUrlChanged(object? sender, Uri uri)
     {
-        if (!IsRememberableMangaUri(uri))
+        if (!IsRememberableMangaPage(uri))
         {
             return;
         }

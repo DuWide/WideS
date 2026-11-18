@@ -22,7 +22,8 @@ public partial class MainWindow
     private static readonly (string Key, string Title, string Icon, string Hint)[] SettingsCategories =
     [
         ("appearance", "Оформление", "layout", "Боковая панель, режим и производительность"),
-        ("dock", "Floating Dock", "dock", "Панель поверх окон с поиском серверов"),
+        ("sections", "Разделы", "layers", "Чаты, музыка, TikTok, манга; сайт манги"),
+        ("dock", "Dock и скриншот", "dock", "Круговое меню у курсора, скриншот с пометками"),
         ("notifications", "Уведомления", "bell", "Напоминания и мессенджеры"),
         ("hotkeys", "Горячие клавиши", "keyboard", "Все сочетания WideS"),
         ("startup", "Запуск", "power", "Автозапуск вместе с Windows"),
@@ -225,16 +226,71 @@ public partial class MainWindow
                 break;
             }
 
+            case "sections":
+            {
+                FrameworkElement SectionRow(string key, string title, string hint) =>
+                    SettingRow(title, hint, SettingSwitch(SectionEnabled(key), v => SetSectionEnabled(key, v), title));
+
+                yield return SettingsGroup("Показывать разделы",
+                    SectionRow("messengers", "Мессенджеры", "WhatsApp и Telegram. Выключенный раздел не загружается, счётчики и уведомления о сообщениях пропадают"),
+                    SectionRow("music", "Музыка", "YouTube Music. Мини-плеер для музыки из других программ остаётся"),
+                    SectionRow("tiktok", "TikTok", "Раздел и его браузер"),
+                    SectionRow("manga", "Манга", "Раздел и его браузер"));
+
+                var site = new WpfTextBox { Text = MangaHomeUri().AbsoluteUri, MinWidth = 320 };
+                void ApplySite()
+                {
+                    SetMangaSite(site.Text);
+                    site.Text = MangaHomeUri().AbsoluteUri;
+                }
+
+                site.LostFocus += (_, _) => ApplySite();
+                site.KeyDown += (_, e) => { if (e.Key == Key.Enter) ApplySite(); };
+                var reset = SecondaryAction("MangaLib", "reload", () => { site.Text = DefaultMangaUrl; ApplySite(); });
+                var line = new Grid();
+                line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                line.Children.Add(site);
+                reset.Margin = new Thickness(8, 0, 0, 0);
+                reset.ToolTip = "Вернуть MangaLib";
+                Grid.SetColumn(reset, 1);
+                line.Children.Add(reset);
+                yield return SettingsGroup("Манга",
+                    SettingRow("Сайт", "Любой сайт с мангой или манхвой: откроется во встроенном браузере, вход сохраняется. " +
+                                       "Ссылки на другие сайты открываются в обычном браузере. Последняя страница запоминается; " +
+                                       "A/D листают главы, если в адресе читалки есть /read/", line, stacked: true));
+                break;
+            }
+
             case "dock":
                 yield return SettingsGroup(null,
-                    SettingRow("Положение", $"Где появляется панель по {AppHotkeys.Text("global.dock")}",
+                    SettingRow("Вид Dock", $"По {AppHotkeys.Text("global.dock")}: круговое меню у курсора или панель внизу экрана, как раньше",
+                        SettingCombo([("Круговое меню", "Radial"), ("Панель внизу", "Bar")], UseRadialDock ? "Radial" : "Bar",
+                            v => { _settings.DockStyle = v; SaveSettingsQuietly("вид Dock"); _radialMenu?.HideMenu(); _dockWindow?.HideDock(); ShowSettings(); })),
+                    UseRadialDock ? null : SettingRow("Положение панели", "Где появляется панель",
                         SettingCombo([("По центру внизу экрана", "Center"), ("Над треем, справа", "Tray")], _settings.DockPosition,
                             v => { _settings.DockPosition = v; SaveSettingsQuietly("положение Dock"); })),
-                    SettingRow("Автоскрытие", "Прятать панель, когда фокус уходит в другое окно",
+                    UseRadialDock ? null : SettingRow("Автоскрытие", "Прятать панель, когда фокус уходит в другое окно",
                         SettingSwitch(_settings.DockAutoHide, v => { _settings.DockAutoHide = v; SaveSettingsQuietly("автоскрытие Dock"); }, "Автоскрытие Dock")));
-                yield return SettingsGroup("Как пользоваться",
-                    SettingRow("Подключиться к серверу", $"{AppHotkeys.Text("global.dock")} → начните печатать имя → Enter. Список открывается, когда вы печатаете, щёлкаете в поле или нажимаете ↓.", HotkeyChip(AppHotkeys.Text("global.dock").Replace("+", " "))),
-                    SettingRow("Избранные серверы", "Звёздочка в «Подключениях» — сервер появится чипом на панели", null));
+                yield return SettingsGroup("Круговое меню",
+                    SettingRow("Разделы", "Подведите мышь — сектор подсветится; можно просто «махнуть» в его сторону и щёлкнуть", HotkeyChip(AppHotkeys.Text("global.dock").Replace("+", " "))),
+                    SettingRow("Серверы", "Щелчок по «Серверы» раскрывает подключения лучами: избранные и частые первыми, 1–9 — по номеру, колесо — следующая страница, правый щелчок — пароль", null),
+                    SettingRow("Поиск", "Просто печатайте имя или адрес — лучи покажут найденное. Enter — подключиться, Ctrl+Enter — пароль, Esc — назад", null),
+                    SettingRow("Последнее подключение", "Отдельный сектор с сервером, к которому вы подключались последним", null));
+                yield return SettingsGroup("Скриншот",
+                    SettingRow("Снять область", "Выделите область → стрелка, рамка, карандаш, маркер, текст, пиксели, номера шагов. Enter — в буфер, Ctrl+S — в файл, булавка — поверх окон",
+                        HotkeyChip(AppHotkeys.Text("global.screenshot").Replace("+", " "))),
+                    SettingRow("Папка для сохранения", ScreenshotFolder(), SecondaryAction("Открыть", "folder-open", () =>
+                    {
+                        try
+                        {
+                            Directory.CreateDirectory(ScreenshotFolder());
+                            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = ScreenshotFolder(), UseShellExecute = true });
+                        }
+                        catch
+                        {
+                        }
+                    })));
                 break;
 
             case "notifications":

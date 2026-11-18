@@ -18,7 +18,8 @@ public partial class MainWindow
         ("global.note", HotkeyNewNote),
         ("global.task", HotkeyNewTask),
         ("global.dock", HotkeyDock),
-        ("global.search", HotkeySearch)
+        ("global.search", HotkeySearch),
+        ("global.screenshot", HotkeyScreenshot)
     ];
 
     /// <summary>Ctrl+1…9 — разделы бокового меню, это сочетание не переназначается.</summary>
@@ -174,7 +175,7 @@ public partial class MainWindow
             hint.Text = string.IsNullOrEmpty(value) ? "" : AppHotkeys.Pretty(value).Replace("+", " ");
         }
 
-        DockToggleButton.ToolTip = $"Плавающая панель Dock ({AppHotkeys.Text("global.dock")})";
+        DockToggleButton.ToolTip = $"Dock — круговое меню ({AppHotkeys.Text("global.dock")})";
         _dockWindow?.RefreshHotkeyHints();
     }
 

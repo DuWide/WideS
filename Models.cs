@@ -130,6 +130,21 @@ public sealed class AppSettingsData
     /// <summary>Положение главного окна (обычный прямоугольник в пикселях, монитор, развернуто ли).</summary>
     public string MainWindowPlacement { get; set; } = "";
 
+    /// <summary>2.3.0: адрес сайта раздела «Манга» (по умолчанию MangaLib).</summary>
+    public string MangaSiteUrl { get; set; } = "https://mangalib.me/ru";
+
+    /// <summary>2.3.0: показывать разделы. Выключенный раздел скрыт из меню и Dock, его браузер не создаётся.</summary>
+    public bool ShowMessengersSection { get; set; } = true;
+    public bool ShowMusicSection { get; set; } = true;
+    public bool ShowTikTokSection { get; set; } = true;
+    public bool ShowMangaSection { get; set; } = true;
+
+    /// <summary>2.3.0: вид Dock — Radial (круговое меню у курсора) или Bar (панель внизу, как раньше).</summary>
+    public string DockStyle { get; set; } = "Radial";
+
+    /// <summary>2.3.0: папка для «Сохранить» в редакторе скриншота. Пусто — «Изображения\WideS».</summary>
+    public string ScreenshotFolder { get; set; } = "";
+
 }
 
 public sealed record SelectOption(string Label, string Value)

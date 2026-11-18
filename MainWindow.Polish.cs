@@ -180,11 +180,16 @@ public partial class MainWindow
         AddNav("Заметки", "notes", ShowNotes);
         AddNav("Подключения", "connections", ShowConnections);
         AddNav("Задачи", "tasks", ShowTasks);
-        AddNavGroup("Общение и медиа");
-        AddNav("Мессенджеры", "messengers", ShowMessengers);
-        AddNav("Музыка", "music", ShowMusic);
-        AddNav("TikTok", "tiktok", ShowTikTok);
-        AddNav("Манга", "manga", ShowManga);
+        // 2.3.0: разделы можно выключить в «Настройки → Разделы».
+        if (SectionEnabled("messengers") || SectionEnabled("music") || SectionEnabled("tiktok") || SectionEnabled("manga"))
+        {
+            AddNavGroup("Общение и медиа");
+        }
+
+        if (SectionEnabled("messengers")) AddNav("Мессенджеры", "messengers", ShowMessengers);
+        if (SectionEnabled("music")) AddNav("Музыка", "music", ShowMusic);
+        if (SectionEnabled("tiktok")) AddNav("TikTok", "tiktok", ShowTikTok);
+        if (SectionEnabled("manga")) AddNav("Манга", "manga", ShowManga);
         AddNav("Настройки", "settings", ShowSettings, NavBottomPanel);
         UpdateNavHighlight();
         _compactSidebarApplied = null;

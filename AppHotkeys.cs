@@ -18,7 +18,8 @@ public static class AppHotkeys
 
     public static readonly HotkeyDefinition[] Definitions =
     [
-        new("global.dock", "Floating Dock", "Поиск и подключение к серверу", GroupGlobal, "Ctrl+Alt+Space", true),
+        new("global.dock", "Dock (круговое меню)", "Разделы и подключения вокруг курсора", GroupGlobal, "Ctrl+Alt+Space", true),
+        new("global.screenshot", "Скриншот с пометками", "Выделить область, нарисовать стрелку, скопировать", GroupGlobal, "Ctrl+Alt+S", true),
         new("global.note", "Новая заметка", null, GroupGlobal, "Alt+F1", true),
         new("global.task", "Новая задача", null, GroupGlobal, "Alt+F2", true),
         new("global.search", "Поиск по WideS", "Проекты, заметки, серверы, задачи", GroupGlobal, "Ctrl+K", true),
