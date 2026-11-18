@@ -232,7 +232,8 @@ public partial class MainWindow
                     SettingRow(title, hint, SettingSwitch(SectionEnabled(key), v => SetSectionEnabled(key, v), title));
 
                 yield return SettingsGroup("Показывать разделы",
-                    SectionRow("messengers", "Мессенджеры", "WhatsApp и Telegram. Выключенный раздел не загружается, счётчики и уведомления о сообщениях пропадают"),
+                    SectionRow("whatsapp", "WhatsApp", "Вкладка в «Мессенджерах» и иконка в Dock. Выключенный не загружается, его счётчик и уведомления пропадают"),
+                    SectionRow("telegram", "Telegram", "Вкладка в «Мессенджерах» и иконка в Dock. Выключены оба — раздел «Мессенджеры» скрыт"),
                     SectionRow("music", "Музыка", "YouTube Music. Мини-плеер для музыки из других программ остаётся"),
                     SectionRow("tiktok", "TikTok", "Раздел и его браузер"),
                     SectionRow("manga", "Манга", "Раздел и его браузер"));
@@ -264,7 +265,8 @@ public partial class MainWindow
 
             case "dock":
                 yield return SettingsGroup(null,
-                    SettingRow("Вид Dock", $"По {AppHotkeys.Text("global.dock")}: круговое меню у курсора или панель внизу экрана, как раньше",
+                    DockTriggerRow(),
+                    SettingRow("Вид Dock", $"Кольцо иконок у курсора или панель внизу экрана, как раньше. Дополнительно — {AppHotkeys.Text("global.dock")} (меняется в «Горячих клавишах»)",
                         SettingCombo([("Круговое меню", "Radial"), ("Панель внизу", "Bar")], UseRadialDock ? "Radial" : "Bar",
                             v => { _settings.DockStyle = v; SaveSettingsQuietly("вид Dock"); _radialMenu?.HideMenu(); _dockWindow?.HideDock(); ShowSettings(); })),
                     UseRadialDock ? null : SettingRow("Положение панели", "Где появляется панель",
@@ -272,11 +274,17 @@ public partial class MainWindow
                             v => { _settings.DockPosition = v; SaveSettingsQuietly("положение Dock"); })),
                     UseRadialDock ? null : SettingRow("Автоскрытие", "Прятать панель, когда фокус уходит в другое окно",
                         SettingSwitch(_settings.DockAutoHide, v => { _settings.DockAutoHide = v; SaveSettingsQuietly("автоскрытие Dock"); }, "Автоскрытие Dock")));
-                yield return SettingsGroup("Круговое меню",
-                    SettingRow("Разделы", "Подведите мышь — сектор подсветится; можно просто «махнуть» в его сторону и щёлкнуть", HotkeyChip(AppHotkeys.Text("global.dock").Replace("+", " "))),
-                    SettingRow("Серверы", "Щелчок по «Серверы» раскрывает подключения лучами: избранные и частые первыми, 1–9 — по номеру, колесо — следующая страница, правый щелчок — пароль", null),
-                    SettingRow("Поиск", "Просто печатайте имя или адрес — лучи покажут найденное. Enter — подключиться, Ctrl+Enter — пароль, Esc — назад", null),
-                    SettingRow("Последнее подключение", "Отдельный сектор с сервером, к которому вы подключались последним", null));
+                yield return SettingsGroup("Кольцо",
+                    SettingRow("Иконки", "Подключения, WhatsApp, Telegram, задача, заметка, скриншот, буфер обмена, музыка, манга. Выключенные в «Разделах» не показываются", null),
+                    SettingRow("Подключения", "Наведите — раскроются лучами: избранные и частые первыми, 1–9 — по номеру, колесо — страницы, печатайте — поиск, правый щелчок — пароль", null),
+                    SettingRow("Музыка", "Щелчок — раздел, правый щелчок — играть / пауза", null));
+                yield return SettingsGroup("Буфер обмена",
+                    SettingRow("История буфера", "Последние 30 записей: текст, файлы, картинки. Пароли из WideS не запоминаются",
+                        SettingSwitch(_settings.ClipboardHistoryEnabled, SetClipboardHistoryEnabled, "История буфера обмена")),
+                    _settings.ClipboardHistoryEnabled
+                        ? SettingRow("Помнить после перезапуска", "Текст и файлы сохраняются зашифрованными (только для вашей учётной записи Windows). Выключите — файл удалится",
+                            SettingSwitch(_settings.ClipboardHistorySave, SetClipboardHistorySave, "Сохранять историю буфера"))
+                        : null);
                 yield return SettingsGroup("Скриншот",
                     SettingRow("Снять область", "Выделите область → стрелка, рамка, карандаш, маркер, текст, пиксели, номера шагов. Enter — в буфер, Ctrl+S — в файл, булавка — поверх окон",
                         HotkeyChip(AppHotkeys.Text("global.screenshot").Replace("+", " "))),

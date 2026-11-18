@@ -111,10 +111,15 @@ public sealed class MessengerWebAppsView : WpfUserControl, IWebNavigationHost, I
     private WebAppView _activeView;
     private bool _disposed;
     private bool _initializeStarted;
+    private readonly bool _hasWhatsApp;
+    private readonly bool _hasTelegram;
 
-    public MessengerWebAppsView()
+    /// <param name="whatsApp">2.3.1: выключенный в настройках мессенджер не создаёт браузер и не показывает вкладку.</param>
+    public MessengerWebAppsView(bool whatsApp = true, bool telegram = true)
     {
-        _activeView = _whatsApp;
+        _hasWhatsApp = whatsApp || !telegram;
+        _hasTelegram = telegram;
+        _activeView = _hasWhatsApp ? _whatsApp : _telegram;
         HorizontalContentAlignment = System.Windows.HorizontalAlignment.Stretch;
         VerticalContentAlignment = System.Windows.VerticalAlignment.Stretch;
 
@@ -124,14 +129,16 @@ public sealed class MessengerWebAppsView : WpfUserControl, IWebNavigationHost, I
         var tabs = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         _whatsAppTab = TabButton(WhatsAppKey, AppHotkeys.Text("messengers.whatsapp"), "message", _whatsApp);
         _telegramTab = TabButton(TelegramKey, AppHotkeys.Text("messengers.telegram"), "telegram", _telegram);
-        tabs.Children.Add(_whatsAppTab);
-        tabs.Children.Add(_telegramTab);
+        if (_hasWhatsApp) tabs.Children.Add(_whatsAppTab);
+        if (_hasTelegram) tabs.Children.Add(_telegramTab);
         TabStrip = new Border { Child = tabs, VerticalAlignment = VerticalAlignment.Center };
         TabStrip.SetResourceReference(StyleProperty, "SegmentHost");
+        // Один мессенджер — переключатель вкладок не нужен.
+        if (!(_hasWhatsApp && _hasTelegram)) TabStrip.Visibility = Visibility.Collapsed;
 
-        root.Children.Add(_whatsApp);
-        root.Children.Add(_telegram);
-        _telegram.Visibility = Visibility.Collapsed;
+        if (_hasWhatsApp) root.Children.Add(_whatsApp);
+        if (_hasTelegram) root.Children.Add(_telegram);
+        if (_hasWhatsApp) _telegram.Visibility = Visibility.Collapsed;
 
         Content = root;
         _whatsApp.NavigationStateChanged += ChildNavigationStateChanged;
@@ -169,8 +176,8 @@ public sealed class MessengerWebAppsView : WpfUserControl, IWebNavigationHost, I
 
     private void ApplyCompact()
     {
-        ApplyCompact(_whatsApp);
-        ApplyCompact(_telegram);
+        if (_hasWhatsApp) ApplyCompact(_whatsApp);
+        if (_hasTelegram) ApplyCompact(_telegram);
     }
 
     private void ApplyCompact(WebAppView view)
@@ -230,17 +237,28 @@ public sealed class MessengerWebAppsView : WpfUserControl, IWebNavigationHost, I
     public void GoHome() => _activeView.GoHome();
     public void Reload() => _activeView.Reload();
 
-    public void ActivateApp(string app) => Activate(string.Equals(app, TelegramKey, StringComparison.OrdinalIgnoreCase) ? _telegram : _whatsApp);
+    public bool HasApp(string app) => string.Equals(app, TelegramKey, StringComparison.OrdinalIgnoreCase) ? _hasTelegram : _hasWhatsApp;
 
-    public void ToggleApp() => Activate(ReferenceEquals(_activeView, _whatsApp) ? _telegram : _whatsApp);
+    public void ActivateApp(string app)
+    {
+        var telegram = string.Equals(app, TelegramKey, StringComparison.OrdinalIgnoreCase);
+        if (telegram ? !_hasTelegram : !_hasWhatsApp) return;
+        Activate(telegram ? _telegram : _whatsApp);
+    }
+
+    public void ToggleApp()
+    {
+        if (!(_hasWhatsApp && _hasTelegram)) return;
+        Activate(ReferenceEquals(_activeView, _whatsApp) ? _telegram : _whatsApp);
+    }
 
     /// <summary>Запустить оба браузера заранее (фоновая загрузка при старте WideS).</summary>
     public void StartInitialization()
     {
         if (_initializeStarted || _disposed) return;
         _initializeStarted = true;
-        _ = InitializeWithoutThrowingAsync(_whatsApp);
-        _ = InitializeWithoutThrowingAsync(_telegram);
+        if (_hasWhatsApp) _ = InitializeWithoutThrowingAsync(_whatsApp);
+        if (_hasTelegram) _ = InitializeWithoutThrowingAsync(_telegram);
     }
 
     public static int ParseUnread(string? title)

@@ -618,6 +618,8 @@ public partial class MainWindow : Window
         WindowBoundsService.EnsureVisible(this);
         RegisterAppGlobalHotkeys();
         RefreshHotkeyHints();
+        InitDockTrigger();
+        InitClipboardHistory();
     }
 
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
@@ -641,6 +643,7 @@ public partial class MainWindow : Window
         SaveWindowPlacement();
         FlushPendingSaves();
         _dockWindow?.Close();
+        DisposeDock231();
         _trayIcon?.Dispose();
         DisposeWebApps();
         base.OnClosing(e);

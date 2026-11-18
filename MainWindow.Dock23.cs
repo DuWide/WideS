@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Threading;
 
 namespace DevCockpit;
@@ -16,7 +17,9 @@ public partial class MainWindow
     /// <summary>Включён ли раздел в «Настройки → Разделы». Рабочие разделы всегда включены.</summary>
     private bool SectionEnabled(string key) => key switch
     {
-        "messengers" => _settings.ShowMessengersSection,
+        "messengers" => _settings.ShowMessengersSection && (_settings.ShowWhatsAppSection || _settings.ShowTelegramSection),
+        "whatsapp" => _settings.ShowMessengersSection && _settings.ShowWhatsAppSection,
+        "telegram" => _settings.ShowMessengersSection && _settings.ShowTelegramSection,
         "music" => _settings.ShowMusicSection,
         "tiktok" => _settings.ShowTikTokSection,
         "manga" => _settings.ShowMangaSection,
@@ -29,13 +32,33 @@ public partial class MainWindow
         switch (key)
         {
             case "messengers": _settings.ShowMessengersSection = enabled; break;
+            case "whatsapp":
+                _settings.ShowWhatsAppSection = enabled;
+                if (enabled) _settings.ShowMessengersSection = true;
+                break;
+            case "telegram":
+                _settings.ShowTelegramSection = enabled;
+                if (enabled) _settings.ShowMessengersSection = true;
+                break;
             case "music": _settings.ShowMusicSection = enabled; break;
             case "tiktok": _settings.ShowTikTokSection = enabled; break;
             case "manga": _settings.ShowMangaSection = enabled; break;
         }
 
         SaveSettingsQuietly("разделы");
-        if (!enabled) DisposeSectionWebApp(key);
+        if (key is "whatsapp" or "telegram")
+        {
+            // Состав вкладок мессенджеров изменился — пересоздаём раздел (браузер выключенного не создаётся).
+            if (ContentHost.Content == _messengerWebApps && !SectionEnabled("messengers")) ActivateView("projects");
+            var wasOpen = _messengerWebApps is not null && ContentHost.Content == _messengerWebApps;
+            DisposeSectionWebApp("messengers");
+            if (SectionEnabled("messengers"))
+            {
+                if (wasOpen) ShowMessengers();
+                else ScheduleMessengerPreload();
+            }
+        }
+        else if (!enabled) DisposeSectionWebApp(key);
         else if (key == "messengers") ScheduleMessengerPreload();
         BuildNavGrouped();
         RefreshQuickAccess();
@@ -168,52 +191,283 @@ public partial class MainWindow
 
     private bool UseRadialDock => !_settings.DockStyle.Equals("Bar", StringComparison.OrdinalIgnoreCase);
 
-    private void ToggleRadialMenu()
+    private void ToggleRadialMenu() => OpenRadialMenu(hold: false, toggle: true);
+
+    private void OpenRadialMenu(bool hold, bool toggle)
     {
         _radialMenu ??= new RadialMenuWindow();
         if (_radialMenu.IsShown)
         {
-            _radialMenu.HideMenu();
+            if (toggle) _radialMenu.HideMenu();
             return;
         }
 
         _dockWindow?.HideDock();
+        _clipboardWindow?.HideWindow();
         _radialMenu.Configure(BuildRadialActions(), RankedConnections(), Connect, ShowConnectionPassword);
-        _radialMenu.ShowAtCursor();
+        _radialMenu.ShowAtCursor(hold);
+        if (_dockTrigger is not null) _dockTrigger.WatchOutsideClicks = true;
+        _radialMenu.IsVisibleChanged -= RadialMenuVisibleChanged;
+        _radialMenu.IsVisibleChanged += RadialMenuVisibleChanged;
         _ = RefreshRadialMediaStateAsync();
     }
 
+    private void RadialMenuVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (_dockTrigger is not null && e.NewValue is false) _dockTrigger.WatchOutsideClicks = false;
+    }
+
+    /// <summary>
+    /// 2.3.1: состав кольца строго: Подключения, WhatsApp, Telegram, Задача, Заметка, Скриншот, Буфер обмена,
+    /// Музыка, Манга. Выключенные в «Настройки → Разделы» пропадают сразу.
+    /// </summary>
     private List<RadialAction> BuildRadialActions()
     {
         var actions = new List<RadialAction>
         {
-            new("connections", "Серверы", "server", () => { }, "лучи · или печатайте")
+            new("connections", "Подключения", "server", () => { }, $"{_connections.Connections.Count} · лучами")
         };
 
-        var last = _connections.Connections.Where(c => c.LastConnectedAt is not null).MaxBy(c => c.LastConnectedAt);
-        if (last is not null)
+        if (SectionEnabled("whatsapp"))
         {
-            actions.Add(new("last", last.Name, "reload", () => Connect(last), "последнее подключение"));
+            var unread = _messengerWebApps?.WhatsAppUnread ?? 0;
+            actions.Add(new("whatsapp", "WhatsApp", "whatsapp", () => OpenMessengerFromDock(MessengerWebAppsView.WhatsAppKey),
+                unread > 0 ? $"непрочитанных: {unread}" : null, unread));
         }
 
-        actions.Add(new("screenshot", "Скриншот", "crop", StartScreenshot, AppHotkeys.Text("global.screenshot")));
-        actions.Add(new("task", "Задача", "task", () => AddTask(forceCommon: true), AppHotkeys.Text("global.task")));
-        actions.Add(new("note", "Заметка", "note", () => AddNote(forceCommon: true), AppHotkeys.Text("global.note")));
-        if (SectionEnabled("messengers"))
+        if (SectionEnabled("telegram"))
         {
-            var unread = _messengerWebApps?.TotalUnread ?? 0;
-            actions.Add(new("messengers", "Чаты", "messengers", () => { ShowFromTray(); ShowMessengers(); },
-                unread > 0 ? $"непрочитанных: {unread}" : "WhatsApp и Telegram", unread));
+            var unread = _messengerWebApps?.TelegramUnread ?? 0;
+            actions.Add(new("telegram", "Telegram", "telegram", () => OpenMessengerFromDock(MessengerWebAppsView.TelegramKey),
+                unread > 0 ? $"непрочитанных: {unread}" : null, unread));
         }
 
-        if (SectionEnabled("music") && WorkModeService.ShowMedia(_settings.WorkMode))
+        actions.Add(new("task", "Задача", "task", () => AddTask(forceCommon: true), "новая"));
+        actions.Add(new("note", "Заметка", "note", () => AddNote(forceCommon: true), "новая"));
+        actions.Add(new("screenshot", "Скриншот", "crop", StartScreenshot, "стрелки, рамки, текст"));
+        if (_settings.ClipboardHistoryEnabled)
         {
-            actions.Add(new("media", _lastMediaPlaying ? "Пауза" : "Музыка", _lastMediaPlaying ? "pause" : "play",
-                () => _ = ToggleMediaFromDockAsync(), "играть / пауза"));
+            actions.Add(new("clipboard", "Буфер обмена", "clipboard", ShowClipboardHistory, $"история · {_clipboardHistory?.Items.Count ?? 0}"));
         }
 
-        actions.Add(new("open", "WideS", "open", ShowFromTray, "открыть окно"));
+        if (SectionEnabled("music"))
+        {
+            actions.Add(new("music", "Музыка", _lastMediaPlaying ? "pause" : "music", () => { ShowFromTray(); ActivateView("music"); },
+                "правый щелчок — играть / пауза", AltRun: () => _ = ToggleMediaFromDockAsync()));
+        }
+
+        if (SectionEnabled("manga"))
+        {
+            actions.Add(new("manga", "Манга", "manga", () => { ShowFromTray(); ActivateView("manga"); }, SiteDomain(MangaHomeUri().Host)));
+        }
+
         return actions;
+    }
+
+    private void OpenMessengerFromDock(string app)
+    {
+        ShowFromTray();
+        ActivateView("messengers");
+        _messengerWebApps?.ActivateApp(app);
+        ClearMessengerToastForActive();
+    }
+
+    // ---------- 2.3.1: Dock одной кнопкой ----------
+
+    private DockTrigger? _dockTrigger;
+
+    private string DockTriggerValue => _settings.DockTrigger ?? DevCockpit.DockTrigger.DefaultTrigger;
+
+    private void InitDockTrigger()
+    {
+        try
+        {
+            _dockTrigger ??= new DockTrigger(Dispatcher);
+            _dockTrigger.Pressed -= DockTriggerPressed;
+            _dockTrigger.Released -= DockTriggerReleased;
+            _dockTrigger.MouseDownAnywhere -= DockMouseDownAnywhere;
+            _dockTrigger.Pressed += DockTriggerPressed;
+            _dockTrigger.Released += DockTriggerReleased;
+            _dockTrigger.MouseDownAnywhere += DockMouseDownAnywhere;
+            _dockTrigger.SetTrigger(DockTriggerValue);
+        }
+        catch (Exception ex)
+        {
+            AddLog("ERR", "Кнопка вызова Dock не подключилась: " + ex.Message);
+        }
+    }
+
+    private void DockTriggerPressed()
+    {
+        if (ScreenshotService.IsActive) return;
+        if (!UseRadialDock)
+        {
+            ToggleDock();
+            return;
+        }
+
+        if (_radialMenu is { IsShown: true })
+        {
+            _radialMenu.HideMenu(); // повторное нажатие закрывает открытое кольцо
+            return;
+        }
+
+        OpenRadialMenu(hold: true, toggle: false);
+    }
+
+    private void DockTriggerReleased() => _radialMenu?.TriggerReleased();
+
+    private void DockMouseDownAnywhere(int x, int y) => _radialMenu?.MouseDownAt(x, y);
+
+    private void SetDockTrigger(string value)
+    {
+        _settings.DockTrigger = value;
+        SaveSettingsQuietly("кнопка Dock");
+        _dockTrigger?.SetTrigger(value);
+        AddLog("OK", "Dock: " + DevCockpit.DockTrigger.Pretty(value));
+    }
+
+    private void CaptureDockTrigger()
+    {
+        if (_dockTrigger is null) InitDockTrigger();
+        if (_dockTrigger is null) return;
+        var dialog = new Window
+        {
+            Owner = this,
+            Title = "Кнопка Dock",
+            Width = 380,
+            SizeToContent = SizeToContent.Height,
+            WindowStyle = WindowStyle.None,
+            AllowsTransparency = true,
+            Background = System.Windows.Media.Brushes.Transparent,
+            ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ShowInTaskbar = false
+        };
+        var stack = new StackPanel();
+        var title = new TextBlock { Text = "Нажмите кнопку для Dock", FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) };
+        title.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        var hint = new TextBlock
+        {
+            Text = "Боковая кнопка мыши («Назад» / «Вперёд») или одна клавиша: F1–F24, Pause, ScrollLock, Insert, CapsLock, PrintScreen, правый Ctrl или Alt. " +
+                   "Её обычное действие перестанет работать, пока она назначена. Esc — отмена.",
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 12
+        };
+        hint.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        stack.Children.Add(title);
+        stack.Children.Add(hint);
+        var card = new Border { Child = stack, Padding = new Thickness(20), Margin = new Thickness(12), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1) };
+        card.SetResourceReference(Border.BackgroundProperty, "SurfaceSolidBrush");
+        card.SetResourceReference(Border.BorderBrushProperty, "AccentBorderBrush");
+        dialog.Content = card;
+        string? result = null;
+        _dockTrigger.BeginCapture(value =>
+        {
+            result = value;
+            if (dialog.IsVisible) dialog.Close();
+        });
+        dialog.MouseRightButtonUp += (_, _) => dialog.Close();
+        dialog.Closed += (_, _) => _dockTrigger.CancelCapture();
+        dialog.ShowDialog();
+        if (result is null) return;
+        if (result == DevCockpit.DockTrigger.FromVk(0x01) || result == DevCockpit.DockTrigger.FromVk(0x02)) return;
+        SetDockTrigger(result);
+        ShowSettings();
+    }
+
+    /// <summary>Строка настройки «Кнопка Dock» — и в «Горячих клавишах», и в «Dock и скриншот».</summary>
+    private FrameworkElement DockTriggerRow()
+    {
+        var panel = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var chip = HotkeyChip(DevCockpit.DockTrigger.Pretty(DockTriggerValue));
+        chip.MinWidth = 96;
+        chip.Cursor = System.Windows.Input.Cursors.Hand;
+        chip.ToolTip = "Щёлкните и нажмите нужную кнопку";
+        chip.MouseLeftButtonUp += (_, _) => CaptureDockTrigger();
+        panel.Children.Add(chip);
+        var record = IconButton("edit", CaptureDockTrigger, "Назначить кнопку", 28);
+        record.Margin = new Thickness(6, 0, 0, 0);
+        panel.Children.Add(record);
+        var mouse1 = SecondaryAction("«Назад»", null, () => { SetDockTrigger("XButton1"); ShowSettings(); }, "Боковая кнопка мыши «Назад» (по умолчанию)");
+        mouse1.Margin = new Thickness(6, 0, 0, 0);
+        panel.Children.Add(mouse1);
+        var mouse2 = SecondaryAction("«Вперёд»", null, () => { SetDockTrigger("XButton2"); ShowSettings(); }, "Боковая кнопка мыши «Вперёд»");
+        mouse2.Margin = new Thickness(6, 0, 0, 0);
+        panel.Children.Add(mouse2);
+        var off = IconButton("close", () => { SetDockTrigger(""); ShowSettings(); }, "Отключить кнопку Dock", 28);
+        panel.Children.Add(off);
+        return SettingRow("Dock одной кнопкой",
+            "Держите — кольцо открыто, отпустите над иконкой — откроется. Короткое нажатие оставляет кольцо до щелчка или Esc", panel, stacked: true);
+    }
+
+    // ---------- 2.3.1: буфер обмена ----------
+
+    private ClipboardHistoryService? _clipboardHistory;
+    private ClipboardHistoryWindow? _clipboardWindow;
+
+    private void InitClipboardHistory()
+    {
+        if (!_settings.ClipboardHistoryEnabled || _clipboardHistory is not null) return;
+        try
+        {
+            _clipboardHistory = new ClipboardHistoryService(Path.Combine(AppPaths.DataDirectory, "clipboard-history.dat"), _settings.ClipboardHistorySave);
+        }
+        catch (Exception ex)
+        {
+            AddLog("ERR", "История буфера обмена не запустилась: " + ex.Message);
+        }
+    }
+
+    private void SetClipboardHistoryEnabled(bool enabled)
+    {
+        _settings.ClipboardHistoryEnabled = enabled;
+        SaveSettingsQuietly("история буфера");
+        if (enabled)
+        {
+            InitClipboardHistory();
+            return;
+        }
+
+        _clipboardWindow?.Close();
+        _clipboardWindow = null;
+        _clipboardHistory?.Dispose();
+        _clipboardHistory = null;
+    }
+
+    private void SetClipboardHistorySave(bool save)
+    {
+        _settings.ClipboardHistorySave = save;
+        SaveSettingsQuietly("сохранение буфера");
+        if (_clipboardHistory is not null) _clipboardHistory.Persist = save;
+        else if (!save)
+        {
+            try
+            {
+                var file = Path.Combine(AppPaths.DataDirectory, "clipboard-history.dat");
+                if (File.Exists(file)) File.Delete(file);
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    private void ShowClipboardHistory()
+    {
+        InitClipboardHistory();
+        if (_clipboardHistory is null) return;
+        _clipboardWindow ??= new ClipboardHistoryWindow(_clipboardHistory);
+        _clipboardWindow.ShowAtCursor();
+    }
+
+    private void DisposeDock231()
+    {
+        _dockTrigger?.Dispose();
+        _dockTrigger = null;
+        _clipboardWindow?.Close();
+        _clipboardHistory?.Dispose();
+        _radialMenu?.Close();
     }
 
     private async Task RefreshRadialMediaStateAsync()

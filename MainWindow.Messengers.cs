@@ -21,7 +21,7 @@ public partial class MainWindow
     {
         if (_messengerWebApps is null)
         {
-            _messengerWebApps = new MessengerWebAppsView();
+            _messengerWebApps = new MessengerWebAppsView(SectionEnabled("whatsapp"), SectionEnabled("telegram"));
             _messengerWebApps.NavigationStateChanged += WebNavigationStateChanged;
             _messengerWebApps.ZoomPercentChanged += WebZoomChanged;
             _messengerWebApps.UnreadChanged += MessengerUnreadChanged;
@@ -35,7 +35,7 @@ public partial class MainWindow
     /// <summary>Через несколько секунд после запуска загружаем WhatsApp и Telegram в фоне — для счётчиков и уведомлений.</summary>
     private void ScheduleMessengerPreload()
     {
-        if (!_settings.PreloadMessengers || !_settings.ShowMessengersSection)
+        if (!_settings.PreloadMessengers || !SectionEnabled("messengers"))
         {
             return;
         }
@@ -44,7 +44,7 @@ public partial class MainWindow
         timer.Tick += (_, _) =>
         {
             timer.Stop();
-            if (_messengerWebApps is not null || !_settings.ShowMessengersSection)
+            if (_messengerWebApps is not null || !SectionEnabled("messengers"))
             {
                 return;
             }

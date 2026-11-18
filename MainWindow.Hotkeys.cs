@@ -175,7 +175,7 @@ public partial class MainWindow
             hint.Text = string.IsNullOrEmpty(value) ? "" : AppHotkeys.Pretty(value).Replace("+", " ");
         }
 
-        DockToggleButton.ToolTip = $"Dock — круговое меню ({AppHotkeys.Text("global.dock")})";
+        DockToggleButton.ToolTip = $"Dock — кольцо ({DockTrigger.Pretty(DockTriggerValue)}; {AppHotkeys.Text("global.dock")})";
         _dockWindow?.RefreshHotkeyHints();
     }
 
@@ -185,6 +185,11 @@ public partial class MainWindow
         foreach (var group in groups)
         {
             var rows = group.Select(def => (UIElement)HotkeySettingRow(def)).ToList();
+            if (group.Key == AppHotkeys.GroupGlobal)
+            {
+                rows.Insert(0, DockTriggerRow());
+            }
+
             if (group.Key == AppHotkeys.GroupApp)
             {
                 rows.Insert(0, SettingRow("Разделы", "Номер — в подсказке пункта боковой панели. Не переназначается.", HotkeyChip("Ctrl 1…9")));
@@ -257,7 +262,9 @@ public partial class MainWindow
             AppHotkeys.IsDefault(def.Id),
             change: () => ChangeAppHotkey(def),
             reset: () => ResetAppHotkey(def),
-            clear: null,
+            clear: def.Global && !string.IsNullOrEmpty(AppHotkeys.Get(def.Id))
+                ? () => { _settings.Hotkeys[def.Id] = ""; ApplyHotkeyChange($"сочетание «{def.Title}» отключено"); }
+                : null,
             automationName: $"Сочетание {def.Title}"));
     }
 

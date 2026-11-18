@@ -145,6 +145,17 @@ public sealed class AppSettingsData
     /// <summary>2.3.0: папка для «Сохранить» в редакторе скриншота. Пусто — «Изображения\WideS».</summary>
     public string ScreenshotFolder { get; set; } = "";
 
+    /// <summary>2.3.1: WhatsApp и Telegram выключаются по отдельности (вместе с ShowMessengersSection).</summary>
+    public bool ShowWhatsAppSection { get; set; } = true;
+    public bool ShowTelegramSection { get; set; } = true;
+
+    /// <summary>2.3.1: Dock одной кнопкой: «XButton1» (боковая «Назад»), «XButton2», «VK:0x..» или пусто — выключено.</summary>
+    public string? DockTrigger { get; set; }
+
+    /// <summary>2.3.1: история буфера обмена; сохранение между запусками — зашифровано, по желанию.</summary>
+    public bool ClipboardHistoryEnabled { get; set; } = true;
+    public bool ClipboardHistorySave { get; set; }
+
 }
 
 public sealed record SelectOption(string Label, string Value)
