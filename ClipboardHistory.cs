@@ -364,8 +364,9 @@ public sealed class ClipboardHistoryWindow : Window
             BorderThickness = new Thickness(1),
             Padding = new Thickness(10)
         };
-        card.SetResourceReference(Border.BackgroundProperty, "SurfaceSolidBrush");
-        card.BorderBrush = new SolidColorBrush(WpfColor.FromArgb(0x70, 0xE1, 0x1D, 0x2E));
+        // 2.3.2: полупрозрачное «стекло» вместо плотной плашки: сквозь окно виден фон.
+        card.Background = new LinearGradientBrush(WpfColor.FromArgb(0xC8, 0x1E, 0x1E, 0x21), WpfColor.FromArgb(0xB4, 0x12, 0x12, 0x14), 90);
+        card.BorderBrush = new LinearGradientBrush(WpfColor.FromArgb(0x90, 0xE1, 0x1D, 0x2E), WpfColor.FromArgb(0x30, 0xFF, 0xFF, 0xFF), 60);
         if (!PerformanceProfile.ReducedEffects)
         {
             card.Effect = new DropShadowEffect { Color = Accent, BlurRadius = 24, ShadowDepth = 0, Opacity = 0.3 };
@@ -585,7 +586,7 @@ public sealed class ClipboardHistoryWindow : Window
             var row = _rows[i].Row;
             if (i == _selected)
             {
-                row.Background = new SolidColorBrush(WpfColor.FromArgb(0xFF, 0x2E, 0x15, 0x19));
+                row.Background = new SolidColorBrush(WpfColor.FromArgb(0x48, 0xE1, 0x1D, 0x2E));
                 row.BorderBrush = new SolidColorBrush(WpfColor.FromArgb(0xB0, 0xE1, 0x1D, 0x2E));
                 row.BringIntoView();
             }
