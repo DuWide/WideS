@@ -228,6 +228,17 @@ public partial class MainWindow
             new("connections", "Подключения", "server", () => { }, $"{_connections.Connections.Count} · лучами")
         };
 
+        // 2.3.3: Проекты — лучами только активные; щелчок и правый щелчок — раздел «Проекты».
+        var projectRays = _projects.Projects
+            .Where(p => ProjectStatusKey(p) == "Active")
+            .OrderByDescending(p => p.LastOpenedAt ?? p.CreatedAt)
+            .Select(p => new RadialRay(p.ToString(), () => OpenProjectFromDock(p), () => OpenSectionFromDock("projects"), "projects",
+                Hint: "Enter — открыть проект"))
+            .ToList();
+        actions.Add(new("projects", "Проекты", "projects", () => OpenSectionFromDock("projects"),
+            projectRays.Count > 0 ? $"активных: {projectRays.Count} · ПКМ — раздел" : "ПКМ — раздел",
+            AltRun: () => OpenSectionFromDock("projects"), Rays: projectRays, RaysHint: "щелчок по иконке — раздел"));
+
         if (SectionEnabled("whatsapp"))
         {
             var unread = _messengerWebApps?.WhatsAppUnread ?? 0;
@@ -242,8 +253,25 @@ public partial class MainWindow
                 unread > 0 ? $"непрочитанных: {unread}" : null, unread));
         }
 
-        actions.Add(new("task", "Задача", "task", () => AddTask(forceCommon: true), "новая"));
-        actions.Add(new("note", "Заметка", "note", () => AddNote(forceCommon: true), "новая"));
+        // 2.3.3: Задача и Заметка — щелчок создаёт новую, правый щелчок открывает раздел.
+        // Лучами: активные (не выполненные) задачи и важные заметки.
+        var taskRays = _tasks.Tasks
+            .Where(t => !t.IsDone)
+            .OrderByDescending(t => IsTaskRunning(t) || IsTaskPaused(t))
+            .ThenBy(t => t.StartAt)
+            .Select(t => new RadialRay(string.IsNullOrWhiteSpace(t.Title) ? "(без названия)" : t.Title, () => OpenTaskFromDock(t),
+                () => OpenSectionFromDock("tasks"), "task", IsTaskRunning(t), Hint: "Enter — открыть задачу"))
+            .ToList();
+        actions.Add(new("task", "Задача", "task", () => AddTask(forceCommon: true), "щелчок — новая · ПКМ — раздел",
+            AltRun: () => OpenSectionFromDock("tasks"), Rays: taskRays, RaysHint: "щелчок по иконке — новая"));
+        var noteRays = _notes.Notes
+            .Where(n => n.IsImportant)
+            .OrderByDescending(n => n.UpdatedAt)
+            .Select(n => new RadialRay(n.ToString(), () => OpenNoteFromDock(n), () => OpenSectionFromDock("notes"), "note",
+                Hint: "Enter — открыть заметку"))
+            .ToList();
+        actions.Add(new("note", "Заметка", "note", () => AddNote(forceCommon: true), "щелчок — новая · ПКМ — раздел",
+            AltRun: () => OpenSectionFromDock("notes"), Rays: noteRays, RaysHint: "щелчок по иконке — новая"));
         actions.Add(new("screenshot", "Скриншот", "crop", StartScreenshot, "стрелки, рамки, текст"));
         if (_settings.ClipboardHistoryEnabled)
         {
@@ -262,6 +290,31 @@ public partial class MainWindow
         }
 
         return actions;
+    }
+
+    private void OpenSectionFromDock(string key)
+    {
+        ShowFromTray();
+        ActivateView(key);
+    }
+
+    private void OpenProjectFromDock(ProjectProfile project)
+    {
+        ShowFromTray();
+        if (_projects.Projects.Contains(project)) ShowProjectDetail(project);
+        else ActivateView("projects");
+    }
+
+    private void OpenTaskFromDock(TaskItem task)
+    {
+        if (_tasks.Tasks.Contains(task)) EditTask(task);
+        else OpenSectionFromDock("tasks");
+    }
+
+    private void OpenNoteFromDock(NoteItem note)
+    {
+        if (_notes.Notes.Contains(note)) ViewNote(note);
+        else OpenSectionFromDock("notes");
     }
 
     private void OpenMessengerFromDock(string app)

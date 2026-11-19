@@ -8,6 +8,12 @@ public static class ConnectionService
 {
     public static string Connect(ConnectionItem connection, AppSettingsData settings)
     {
+        // 2.3.3: уже открыто — переключиться на окно, а не запускать второй сеанс.
+        if (OpenSessionService.TryActivate(connection))
+        {
+            return $"Подключение уже открыто — переключено: {connection.Name}.";
+        }
+
         if (connection.Type.Equals("RDP", StringComparison.OrdinalIgnoreCase))
         {
             return ConnectRdp(connection);

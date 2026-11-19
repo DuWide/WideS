@@ -17,8 +17,17 @@ using Path = System.Windows.Shapes.Path;
 
 namespace DevCockpit;
 
-/// <summary>Иконка кругового меню. Key «connections» раскрывает подключения лучами. AltRun — правый щелчок.</summary>
-public sealed record RadialAction(string Key, string Title, string Icon, Action Run, string? Hint = null, int Badge = 0, Action? AltRun = null);
+/// <summary>
+/// Иконка кругового меню. Key «connections» раскрывает подключения лучами. AltRun — правый щелчок.
+/// Rays — свои лучи (2.3.3: активные проекты, важные заметки, активные задачи): раскрываются наведением,
+/// щелчок по самой иконке выполняет Run.
+/// </summary>
+public sealed record RadialAction(string Key, string Title, string Icon, Action Run, string? Hint = null, int Badge = 0, Action? AltRun = null,
+    IReadOnlyList<RadialRay>? Rays = null, string? RaysHint = null);
+
+/// <summary>Узел луча: имя, действие (Enter / щелчок), правый щелчок, значок, выделение полужирным, текст для поиска.</summary>
+public sealed record RadialRay(string Name, Action Run, Action? AltRun = null, string Icon = "nav-connections", bool Strong = false,
+    string Search = "", string? Hint = null);
 
 /// <summary>
 /// 2.3.2: Dock — кольцо из одних иконок вокруг курсора, без фона и подложек (pie-меню).
@@ -62,7 +71,7 @@ public sealed class RadialMenuWindow : Window
 
     private sealed class RayNode
     {
-        public ConnectionItem? Item { get; init; }
+        public RadialRay? Item { get; init; }
         public required Line Line { get; init; }
         public required StackPanel Node { get; init; }
         public required TextBlock Name { get; init; }
@@ -84,10 +93,11 @@ public sealed class RadialMenuWindow : Window
     private readonly DispatcherTimer _dwell = new() { Interval = RaysDwell };
 
     private IReadOnlyList<RadialAction> _actions = [];
-    private IReadOnlyList<ConnectionItem> _connections = [];
-    private Action<ConnectionItem>? _connect;
-    private Action<ConnectionItem>? _showPassword;
-    private List<ConnectionItem> _rayItems = [];
+    private IReadOnlyList<RadialRay> _connectionRays = [];
+    private List<RadialRay> _rayItems = [];
+    private int _rayOwner = -1;
+    private double _rightRoom = Size;
+    private double _leftRoom = Size;
     private int _hover = -1;
     private int _selectedNode = -1;
     private int _page;
@@ -152,7 +162,7 @@ public sealed class RadialMenuWindow : Window
         _dwell.Tick += (_, _) =>
         {
             _dwell.Stop();
-            if (_hover >= 0 && _hover < _items.Count && _items[_hover].Action.Key == "connections" && !_raysOpen) OpenRays(bySearch: false);
+            if (HasRays(_hover) && !(_raysOpen && _rayOwner == _hover)) OpenRays(_hover, bySearch: false);
         };
         Deactivated += (_, _) => { if (!_closing && !_running && !_holding) HideMenu(); };
         Closing += (_, _) =>
@@ -171,10 +181,14 @@ public sealed class RadialMenuWindow : Window
     {
         var hover = _hover;
         _actions = actions;
-        _connections = connections;
-        _connect = connect;
-        _showPassword = showPassword;
+        _connectionRays = connections
+            .Select(c => new RadialRay(c.Name, () => connect(c), () => showPassword(c), "nav-connections", c.IsFavorite,
+                $"{c.Name} {c.Address} {c.Tags}", "Enter · правый щелчок — пароль"))
+            .ToList();
+        var owner = _rayOwner;
         BuildRing();
+        _rayOwner = owner >= 0 && owner < _items.Count ? owner : -1;
+        if (_raysOpen && _rayOwner < 0) CloseRays();
         if (_raysOpen) RefreshRays(animate: false);
         if (hover >= 0 && hover < _items.Count) SetHover(hover, force: true);
     }
@@ -228,6 +242,8 @@ public sealed class RadialMenuWindow : Window
                     var leftRoom = C - _work.Left;
                     const double need = RayR + 150;
                     _fanRight = rightRoom >= need || rightRoom >= leftRoom;
+                    _rightRoom = rightRoom;
+                    _leftRoom = leftRoom;
                 }
             }
         }
@@ -272,7 +288,7 @@ public sealed class RadialMenuWindow : Window
         {
             if (_items[index].Action.Key == "connections")
             {
-                if (!_raysOpen) OpenRays(bySearch: false);
+                if (!_raysOpen || _rayOwner != index) OpenRays(index, bySearch: false);
                 return; // лучи остаются — выбор щелчком, цифрой или Enter
             }
 
@@ -665,7 +681,7 @@ public sealed class RadialMenuWindow : Window
         for (var i = 0; i < _items.Count; i++)
         {
             var it = _items[i];
-            var active = i == index || (_raysOpen && it.Action.Key == "connections");
+            var active = i == index || (_raysOpen && i == _rayOwner);
             SetGlyphState(it, active);
             AnimateScale(it.Hover, i == index ? HoverScale : active && _raysOpen ? 1.15 : 1);
             System.Windows.Controls.Panel.SetZIndex(it.Host, i == index ? 10 : 0);
@@ -678,9 +694,15 @@ public sealed class RadialMenuWindow : Window
         {
             var s = _items[index];
             PointArc(s.Angle);
-            if (!_raysOpen || s.Action.Key != "connections") SetCenter(s.Action.Title, s.Action.Hint);
-            if (s.Action.Key == "connections" && !_raysOpen) _dwell.Start();
-            else if (s.Action.Key != "connections" && _raysOpen && !_raysBySearch) CloseRays();
+            var isOwner = _raysOpen && index == _rayOwner;
+            if (_raysOpen && !isOwner && !_raysBySearch)
+            {
+                CloseRays(); // снова вызовет SetHover — уже с закрытыми лучами
+                return;
+            }
+
+            if (!isOwner) SetCenter(s.Action.Title, s.Action.Hint);
+            if (!_raysOpen && HasRays(index)) _dwell.Start();
         }
         else if (!_raysOpen)
         {
@@ -809,8 +831,8 @@ public sealed class RadialMenuWindow : Window
         var action = _items[index].Action;
         if (action.Key == "connections")
         {
-            if (_raysOpen && !_raysBySearch) CloseRays();
-            else OpenRays(bySearch: false);
+            if (_raysOpen && !_raysBySearch && _rayOwner == index) CloseRays();
+            else OpenRays(index, bySearch: false);
             return;
         }
 
@@ -827,11 +849,24 @@ public sealed class RadialMenuWindow : Window
         Canvas.SetTop(_hitDisc, C - r);
     }
 
-    private RingItem? ConnectionsItem => _items.FirstOrDefault(i => i.Action.Key == "connections");
+    private int ConnectionsIndex => _items.FindIndex(i => i.Action.Key == "connections");
 
-    private void OpenRays(bool bySearch)
+    private IReadOnlyList<RadialRay>? RaysOf(int index) =>
+        index < 0 || index >= _items.Count ? null
+        : _items[index].Action.Key == "connections" ? _connectionRays
+        : _items[index].Action.Rays;
+
+    /// <summary>Есть что раскрыть лучами. У «Подключений» — всегда (пустой список покажет «не найдено»).</summary>
+    private bool HasRays(int index) =>
+        index >= 0 && index < _items.Count && (_items[index].Action.Key == "connections" || RaysOf(index) is { Count: > 0 });
+
+    private void OpenRays(int owner, bool bySearch)
     {
         _dwell.Stop();
+        if (owner < 0 || owner >= _items.Count) return;
+        if (_raysOpen) CloseRays();
+        _dwell.Stop();
+        _rayOwner = owner;
         _raysOpen = true;
         _raysBySearch = bySearch;
         _page = 0;
@@ -845,6 +880,7 @@ public sealed class RadialMenuWindow : Window
         var wasOpen = _raysOpen;
         _raysOpen = false;
         _raysBySearch = false;
+        _rayOwner = -1;
         _rayLayer.Children.Clear();
         _nodes.Clear();
         _selectedNode = -1;
@@ -852,16 +888,25 @@ public sealed class RadialMenuWindow : Window
         if (wasOpen) SetHover(_hover, force: true);
     }
 
-    private List<ConnectionItem> Matches()
+    private List<RadialRay> Matches()
     {
         var query = _search.Text.Trim();
-        if (query.Length == 0) return _connections.ToList();
-        return _connections
-            .Where(c => c.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                        c.Address.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                        c.Tags.Contains(query, StringComparison.OrdinalIgnoreCase))
+        if (!_raysBySearch || query.Length == 0) return (RaysOf(_rayOwner) ?? []).ToList();
+        return _connectionRays
+            .Where(c => c.Search.Contains(query, StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(c => c.Name.StartsWith(query, StringComparison.OrdinalIgnoreCase))
             .ToList();
+    }
+
+    /// <summary>Веер — в сторону иконки-владельца (лучи не идут через кольцо); если там нет места — в другую.</summary>
+    private int FanSide(double angle)
+    {
+        const double need = RayR + 150;
+        var cos = Math.Cos(angle * Math.PI / 180);
+        var right = cos > 0.2 || (cos >= -0.2 && _fanRight);
+        if (right && _rightRoom < need && _leftRoom > _rightRoom) right = false;
+        else if (!right && _leftRoom < need && _rightRoom > _leftRoom) right = true;
+        return right ? 1 : -1;
     }
 
     private int PerPage => _rayItems.Count > PageSize ? PageSize - 1 : PageSize;
@@ -886,7 +931,7 @@ public sealed class RadialMenuWindow : Window
         _nodes.Clear();
         if (_page >= PageCount) _page = 0;
         var paged = _rayItems.Count > PageSize;
-        var items = _rayItems.Skip(_page * PerPage).Take(PerPage).Cast<ConnectionItem?>().ToList();
+        var items = _rayItems.Skip(_page * PerPage).Take(PerPage).Cast<RadialRay?>().ToList();
         if (paged) items.Add(null);
 
         var count = items.Count;
@@ -896,14 +941,17 @@ public sealed class RadialMenuWindow : Window
             return;
         }
 
-        var source = ConnectionsItem is { } ci ? Polar(ci.Angle, RingR) : new WpfPoint(C, C);
-        var side = _fanRight ? 1 : -1;
+        var ownerItem = _rayOwner >= 0 && _rayOwner < _items.Count ? _items[_rayOwner] : null;
+        var source = ownerItem is not null ? Polar(ownerItem.Angle, RingR) : new WpfPoint(C, C);
+        var side = ownerItem is not null ? FanSide(ownerItem.Angle) : _fanRight ? 1 : -1;
         // Высота веера: в пределах экрана, шаг 34–42 DIP.
         var top = Math.Max(_work.Top + 14 - C, -RayR * 0.94);
         var bottom = Math.Min(_work.Bottom - 14 - C, RayR * 0.94);
         var spacing = Math.Min(42, (bottom - top) / Math.Max(1, count - 1));
         var span = spacing * (count - 1);
-        var y0 = Math.Clamp(-span / 2, top, Math.Max(top, bottom - span));
+        // Веер — по центру напротив иконки-владельца (сверху/снизу кольца — смещён к ней).
+        var ownerDy = (source.Y - C) * 0.6;
+        var y0 = Math.Clamp(ownerDy - span / 2, top, Math.Max(top, bottom - span));
         var fast = PerformanceProfile.ReducedEffects || !animate || !IsVisible;
 
         for (var i = 0; i < count; i++)
@@ -969,7 +1017,9 @@ public sealed class RadialMenuWindow : Window
         }
         else
         {
-            SetCenter("Подключения", paged ? $"стр. {_page + 1}/{PageCount} · колесо" : "1–9 · печатайте");
+            var title = ownerItem?.Action.Title ?? "Подключения";
+            var hint = ownerItem?.Action.RaysHint ?? (ownerItem?.Action.Key == "connections" ? "1–9 · печатайте" : "1–9 · Enter");
+            SetCenter(title, paged ? $"стр. {_page + 1}/{PageCount} · колесо" : hint);
         }
     }
 
@@ -990,20 +1040,20 @@ public sealed class RadialMenuWindow : Window
         }
     }
 
-    private (StackPanel Node, TextBlock Name) BuildNode(ConnectionItem? item, int index, int side, string? moreText)
+    private (StackPanel Node, TextBlock Name) BuildNode(RadialRay? item, int index, int side, string? moreText)
     {
         var node = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, IsHitTestVisible = false };
         node.SetValue(System.Windows.Documents.TextElement.ForegroundProperty, new SolidColorBrush(GlyphColor));
         node.Effect = new DropShadowEffect { Color = Colors.Black, BlurRadius = 7, ShadowDepth = 0, Opacity = 0.95 };
         var parts = new List<UIElement>();
-        var icon = UiIconFactory.CreateInherit(item is null ? "more" : "nav-connections", 14);
+        var icon = UiIconFactory.CreateInherit(item is null ? "more" : item.Icon, 14);
         icon.VerticalAlignment = VerticalAlignment.Center;
         icon.Margin = side > 0 ? new Thickness(0, 0, 7, 0) : new Thickness(7, 0, 0, 0);
         var name = new TextBlock
         {
             Text = item?.Name ?? moreText ?? "",
             FontSize = 12.5,
-            FontWeight = item?.IsFavorite == true ? FontWeights.SemiBold : FontWeights.Normal,
+            FontWeight = item?.Strong == true ? FontWeights.SemiBold : FontWeights.Normal,
             MaxWidth = 138,
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center
@@ -1042,7 +1092,7 @@ public sealed class RadialMenuWindow : Window
         var n = _nodes[index];
         StyleNode(n, true);
         if (n.Item is null) SetCenter("Ещё", $"стр. {_page + 1}/{PageCount}");
-        else if (!_raysBySearch) SetCenter(n.Item.Name, "Enter · правый щелчок — пароль");
+        else if (!_raysBySearch) SetCenter(n.Item.Name, n.Item.Hint ?? "Enter — открыть");
     }
 
     private static void StyleNode(RayNode n, bool hot)
@@ -1067,9 +1117,9 @@ public sealed class RadialMenuWindow : Window
             return;
         }
 
-        var action = password ? _showPassword : _connect;
+        var action = password ? item.AltRun : item.Run;
         if (action is null) return;
-        Run(() => action(item));
+        Run(action);
     }
 
     // ---------- Клавиатура ----------
@@ -1079,7 +1129,7 @@ public sealed class RadialMenuWindow : Window
         var text = _search.Text.Trim();
         if (text.Length > 0)
         {
-            if (!_raysOpen || !_raysBySearch) OpenRays(bySearch: true);
+            if (!_raysOpen || !_raysBySearch) OpenRays(ConnectionsIndex, bySearch: true);
             else
             {
                 _page = 0;
