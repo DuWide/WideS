@@ -39,7 +39,7 @@ public sealed record RadialRay(string Name, Action Run, Action? AltRun = null, s
 /// </summary>
 public sealed class RadialMenuWindow : Window
 {
-    private const double Size = 640;
+    private const double Size = 820;       // 2.3.4: с запасом под подписи лучей (окно может выходить за край экрана)
     private const double C = Size / 2;
     private const double RingR = 80;       // центры иконок
     private const double GlyphSize = 25;
@@ -76,6 +76,8 @@ public sealed class RadialMenuWindow : Window
         public required StackPanel Node { get; init; }
         public required TextBlock Name { get; init; }
         public Rect Bounds { get; set; }
+        public int Side { get; init; }
+        public double Right { get; init; }
     }
 
     private readonly Canvas _root = new() { Width = Size, Height = Size };
@@ -240,7 +242,7 @@ public sealed class RadialMenuWindow : Window
                     _work = new Rect((work.Left - left) / dpi, (work.Top - top) / dpi, (work.Right - work.Left) / dpi, (work.Bottom - work.Top) / dpi);
                     var rightRoom = _work.Right - C;
                     var leftRoom = C - _work.Left;
-                    const double need = RayR + 150;
+                    const double need = RayR + NodeReserve;
                     _fanRight = rightRoom >= need || rightRoom >= leftRoom;
                     _rightRoom = rightRoom;
                     _leftRoom = leftRoom;
@@ -899,14 +901,24 @@ public sealed class RadialMenuWindow : Window
     }
 
     /// <summary>Веер — в сторону иконки-владельца (лучи не идут через кольцо); если там нет места — в другую.</summary>
-    private int FanSide(double angle)
+    /// <summary>Желаемая сторона веера — со стороны иконки; хватит ли места, решает <see cref="RayLayout"/>.</summary>
+    private int PreferredSide(double angle)
     {
-        const double need = RayR + 150;
         var cos = Math.Cos(angle * Math.PI / 180);
-        var right = cos > 0.2 || (cos >= -0.2 && _fanRight);
-        if (right && _rightRoom < need && _leftRoom > _rightRoom) right = false;
-        else if (!right && _leftRoom < need && _rightRoom > _leftRoom) right = true;
-        return right ? 1 : -1;
+        return cos > 0.2 || (cos >= -0.2 && _fanRight) ? 1 : -1;
+    }
+
+    private const double NodeReserve = 200;   // типичная ширина узла: значок + имя + номер
+    private const double NameMaxWidth = 150;
+    private const double NodeHeight = 20;
+
+    /// <summary>Ширина узла с запасом на полужирное начертание при наведении.</summary>
+    private double MeasureNode(RadialRay? item, int index, string? moreText)
+    {
+        var (node, name) = BuildNode(item, index, 1, moreText);
+        name.FontWeight = FontWeights.SemiBold;
+        node.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
+        return Math.Ceiling(node.DesiredSize.Width) + 2;
     }
 
     private int PerPage => _rayItems.Count > PageSize ? PageSize - 1 : PageSize;
@@ -943,24 +955,22 @@ public sealed class RadialMenuWindow : Window
 
         var ownerItem = _rayOwner >= 0 && _rayOwner < _items.Count ? _items[_rayOwner] : null;
         var source = ownerItem is not null ? Polar(ownerItem.Angle, RingR) : new WpfPoint(C, C);
-        var side = ownerItem is not null ? FanSide(ownerItem.Angle) : _fanRight ? 1 : -1;
-        // Высота веера: в пределах экрана, шаг 34–42 DIP.
-        var top = Math.Max(_work.Top + 14 - C, -RayR * 0.94);
-        var bottom = Math.Min(_work.Bottom - 14 - C, RayR * 0.94);
-        var spacing = Math.Min(42, (bottom - top) / Math.Max(1, count - 1));
-        var span = spacing * (count - 1);
-        // Веер — по центру напротив иконки-владельца (сверху/снизу кольца — смещён к ней).
-        var ownerDy = (source.Y - C) * 0.6;
-        var y0 = Math.Clamp(ownerDy - span / 2, top, Math.Max(top, bottom - span));
+        var preferred = ownerItem is not null ? PreferredSide(ownerItem.Angle) : _fanRight ? 1 : -1;
         var fast = PerformanceProfile.ReducedEffects || !animate || !IsVisible;
+
+        // 2.3.4: сначала настоящая ширина подписей, потом раскладка в пределах экрана (и окна меню).
+        string? MoreText(RadialRay? item) => paged && item is null ? $"Ещё · {_page + 1}/{PageCount}" : null;
+        var widths = items.Select((item, i) => MeasureNode(item, i, MoreText(item))).ToList();
+        var layout = RayLayout.Compute(C, C,
+            Math.Max(_work.Left, 2), Math.Max(_work.Top, 2), Math.Min(_work.Right, Size - 2), Math.Min(_work.Bottom, Size - 2),
+            source.Y, preferred, widths, NodeHeight, RingR, RayR);
+        var side = layout.Side;
 
         for (var i = 0; i < count; i++)
         {
             var item = items[i];
-            var dy = count == 1 ? 0 : y0 + i * spacing;
-            var dx = Math.Sqrt(Math.Max(0, RayR * RayR - dy * dy));
-            dx = Math.Max(dx, RingR + 46);
-            var anchor = new WpfPoint(C + side * dx, C + dy);
+            var place = layout.Places[i];
+            var anchor = new WpfPoint(place.AnchorX, place.AnchorY);
 
             var dirX = anchor.X - source.X;
             var dirY = anchor.Y - source.Y;
@@ -981,17 +991,21 @@ public sealed class RadialMenuWindow : Window
             StyleRay(line, false, from, to);
             _rayLayer.Children.Add(line);
 
-            var (node, name) = BuildNode(item, i, side, paged && item is null ? $"Ещё · {_page + 1}/{PageCount}" : null);
+            var (node, name) = BuildNode(item, i, side, MoreText(item));
+            // Места меньше, чем нужно, — сокращается только имя (многоточием), узел не выходит за край.
+            var overflow = widths[i] - place.Width;
+            if (overflow > 0) name.MaxWidth = Math.Max(24, NameMaxWidth - overflow);
             node.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
-            var w = node.DesiredSize.Width;
             var h = node.DesiredSize.Height;
-            var left = side > 0 ? anchor.X : anchor.X - w;
-            left = Math.Clamp(left, 2, Size - w - 2);
+            var w = place.Width;
+            // Узел прижат к концу луча: справа — от него вправо, слева — от него влево.
+            var left = side > 0 ? place.Left : place.Left + place.Width - Math.Min(place.Width, node.DesiredSize.Width);
             var topY = anchor.Y - h / 2;
             Canvas.SetLeft(node, left);
             Canvas.SetTop(node, topY);
             _rayLayer.Children.Add(node);
-            _nodes.Add(new RayNode { Item = item, Line = line, Node = node, Name = name, Bounds = new Rect(left, topY, w, h) });
+            _nodes.Add(new RayNode { Item = item, Line = line, Node = node, Name = name, Side = side, Right = place.Left + place.Width,
+                Bounds = new Rect(place.Left, topY, w, h) });
 
             if (!fast)
             {
@@ -1054,7 +1068,7 @@ public sealed class RadialMenuWindow : Window
             Text = item?.Name ?? moreText ?? "",
             FontSize = 12.5,
             FontWeight = item?.Strong == true ? FontWeights.SemiBold : FontWeights.Normal,
-            MaxWidth = 138,
+            MaxWidth = NameMaxWidth,
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center
         };
@@ -1105,6 +1119,13 @@ public sealed class RadialMenuWindow : Window
             ? new DropShadowEffect { Color = AccentGlyph, BlurRadius = 12, ShadowDepth = 0, Opacity = 0.85 }
             : new DropShadowEffect { Color = Colors.Black, BlurRadius = 7, ShadowDepth = 0, Opacity = 0.95 };
         n.Name.Foreground = new SolidColorBrush(hot ? AccentGlyph : GlyphColor);
+        // Наведённое имя — полужирным (ширина под него заложена при раскладке, не обрежется).
+        n.Name.FontWeight = hot || n.Item?.Strong == true ? FontWeights.SemiBold : FontWeights.Normal;
+        if (n.Side < 0)
+        {
+            n.Node.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
+            Canvas.SetLeft(n.Node, n.Right - Math.Min(n.Bounds.Width, n.Node.DesiredSize.Width));
+        }
     }
 
     private void ActivateNode(int index, bool password)
