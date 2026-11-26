@@ -103,8 +103,11 @@ public sealed class AppSettingsData
     /// <summary>Загружать WhatsApp и Telegram в фоне при запуске — для счётчиков непрочитанных и уведомлений.</summary>
     public bool PreloadMessengers { get; set; } = true;
 
-    /// <summary>2.2.0: компактный режим WhatsApp/Telegram в узком окне — список или чат на всю ширину.</summary>
-    public bool MessengerCompactMode { get; set; } = true;
+    /// <summary>
+    /// Режим «как на телефоне» для WhatsApp/Telegram: список или чат на всю ширину. 2.3.5: выключен по умолчанию —
+    /// список чатов всегда виден сбоку, чат открывается рядом. Новое имя настройки, чтобы прежнее «включено» не перенеслось.
+    /// </summary>
+    public bool MessengerPhoneLayout { get; set; }
 
     /// <summary>Ширина области мессенджеров (DIP), до которой включается компактный режим.</summary>
     public int MessengerCompactWidth { get; set; } = 1000;
