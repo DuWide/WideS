@@ -13,7 +13,7 @@
     <AssemblyTitle>WideS</AssemblyTitle>
     <ApplicationIcon>Assets\WideS.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>2.3.5</Version>
+    <Version>2.3.6</Version>
     <!-- Папка Bridge\ (агент 1С-моста) хранится отдельно и в WideS не собирается: раздел удалён в 2.1 -->
     <DefaultItemExcludes>$(DefaultItemExcludes);Bridge\**</DefaultItemExcludes>
   </PropertyGroup>

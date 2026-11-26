@@ -123,19 +123,20 @@ public static class ConnectionService
         var target = port == 3389 ? host : $"{host}:{port}";
         RdpHelper.DeleteRdpFile(connection.Id);
 
-        var result = RunCmdKey($"/delete:TERMSRV/{target}");
-        return result.ExitCode == 0
+        var deleted = WindowsCredentials.Delete($"TERMSRV/{target}");
+        return deleted
             ? $"Удалены RDP-данные для TERMSRV/{target}."
-            : $"Не удалось удалить RDP-данные для TERMSRV/{target}: {result.Output}";
+            : $"RDP-данных для TERMSRV/{target} в Windows не было.";
     }
 
+    /// <summary>
+    /// 2.3.6: пароль RDP пишется в диспетчер учётных данных Windows напрямую (CredWrite), а не через cmdkey.
+    /// cmdkey принимал пароль, начинающийся с «/», за отсутствующий и молча ждал ввода в скрытой консоли —
+    /// WideS зависал и закрывался. Пароль больше не попадает и в командную строку процесса.
+    /// </summary>
     private static void SaveRdpCredentials(string target, string login, string password)
     {
-        var result = RunCmdKey($"/generic:TERMSRV/{target}", $"/user:{login}", $"/pass:{password}");
-        if (result.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"cmdkey failed for TERMSRV/{target}: {result.Output}");
-        }
+        WindowsCredentials.Write($"TERMSRV/{target}", login, password);
     }
 
     private static string ConnectAnyDesk(ConnectionItem connection, AppSettingsData settings)
@@ -229,27 +230,6 @@ public static class ConnectionService
         }
     }
 
-    private static (int ExitCode, string Output) RunCmdKey(params string[] arguments)
-    {
-        using var process = new Process();
-        process.StartInfo = new ProcessStartInfo
-        {
-            FileName = "cmdkey.exe",
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        };
-        foreach (var argument in arguments)
-        {
-            process.StartInfo.ArgumentList.Add(argument);
-        }
-        process.Start();
-        var output = process.StandardOutput.ReadToEnd();
-        var error = process.StandardError.ReadToEnd();
-        process.WaitForExit();
-        return (process.ExitCode, string.Join(" ", new[] { output, error }.Where(x => !string.IsNullOrWhiteSpace(x))).Trim());
-    }
 
     private static void TryEnableAnyDeskAutoLoginAsync()
     {
