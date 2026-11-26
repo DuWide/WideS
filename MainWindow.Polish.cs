@@ -330,6 +330,44 @@ public partial class MainWindow
     private Storyboard? _raycastGlowStoryboard;
     private bool _glowAnimationRunning;
 
+    private const int WmEnterSizeMove = 0x0231;
+    private const int WmExitSizeMove = 0x0232;
+    private bool _inSizeMove;
+
+    /// <summary>
+    /// Окно начали перетаскивать или тянуть за край. Пульсацию свечения ставим на паузу (кадр замирает
+    /// как есть, без скачка): иначе 20 раз в секунду перерисовывается всё окно, пока Windows его двигает,
+    /// а при переходе на монитор с другим масштабом это накладывается на полную перестройку окна.
+    /// </summary>
+    private void OnEnterSizeMove()
+    {
+        _inSizeMove = true;
+        if (_glowAnimationRunning)
+        {
+            _raycastGlowStoryboard?.Pause(AmbientGlowLayer);
+        }
+    }
+
+    private void OnExitSizeMove()
+    {
+        _inSizeMove = false;
+        if (_glowAnimationRunning)
+        {
+            _raycastGlowStoryboard?.Resume(AmbientGlowLayer);
+        }
+    }
+
+    /// <summary>Переход на монитор с другим масштабом: замеряем, сколько окно перестраивалось (видно в «Журнале»).</summary>
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        base.OnDpiChanged(oldDpi, newDpi);
+        Dispatcher.BeginInvoke(() =>
+        {
+            AddLog("INFO", $"Монитор {Math.Round(oldDpi.DpiScaleX * 100)}% → {Math.Round(newDpi.DpiScaleX * 100)}%: окно перестроено за {watch.ElapsedMilliseconds} мс.");
+        }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+    }
+
     /// <summary>
     /// Пульсация свечения темы Raycast — бесконечная анимация поверх размытых слоёв на всё окно:
     /// каждый её кадр заставляет перерисовывать весь интерфейс. Поэтому она идёт только когда окно
@@ -360,6 +398,10 @@ public partial class MainWindow
         if (shouldRun)
         {
             _raycastGlowStoryboard.Begin(AmbientGlowLayer, true);
+            if (_inSizeMove)
+            {
+                _raycastGlowStoryboard.Pause(AmbientGlowLayer);
+            }
         }
         else
         {
@@ -380,7 +422,7 @@ public partial class MainWindow
     /// </summary>
     private void OnGlowMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
     {
-        if (!_glowAnimationRunning || ActualWidth <= 0 || ActualHeight <= 0)
+        if (!_glowAnimationRunning || _inSizeMove || ActualWidth <= 0 || ActualHeight <= 0)
         {
             return;
         }

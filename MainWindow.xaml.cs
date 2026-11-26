@@ -651,6 +651,15 @@ public partial class MainWindow : Window
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        if (msg == WmEnterSizeMove)
+        {
+            OnEnterSizeMove();
+        }
+        else if (msg == WmExitSizeMove)
+        {
+            OnExitSizeMove();
+        }
+
         if (msg == WmHotkey)
         {
             var id = wParam.ToInt32();
