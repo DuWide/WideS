@@ -28,6 +28,13 @@ public static class ConnectionService
         return "Адрес подключения скопирован в буфер.";
     }
 
+    /// <summary>
+    /// 2.3.8: несколько карточек на один адрес с разными логинами. mstsc берёт сохранённый вход из записи
+    /// TERMSRV/адрес (без порта — так он сам сохраняет при «Запомнить меня», причём типом «пароль домена»,
+    /// который главнее общей записи). Раньше WideS писал только общую запись TERMSRV/адрес:порт, и mstsc
+    /// подставлял ту учётную запись, под которой входили последний раз. Теперь перед каждым запуском
+    /// в эти записи (оба вида, с портом и без) кладутся логин и пароль именно выбранной карточки.
+    /// </summary>
     private static string ConnectRdp(ConnectionItem connection)
     {
         var address = connection.Address.Trim();
@@ -46,36 +53,107 @@ public static class ConnectionService
         var login = connection.Login.Trim();
         var password = SecretService.Unprotect(connection.EncryptedPassword);
 
+        if (string.IsNullOrWhiteSpace(login))
+        {
+            try
+            {
+                LaunchMstsc($"/v:{target}");
+                return $"Запущен mstsc для {target}.";
+            }
+            catch (Exception ex)
+            {
+                if (!string.IsNullOrWhiteSpace(password)) ClipboardSecretService.CopySecret(password);
+                throw new InvalidOperationException($"RDP не удалось: {ex.Message}.", ex);
+            }
+        }
+
+        var hasPassword = !string.IsNullOrWhiteSpace(password);
+        var wait = RdpLaunchGate.Reserve(host, connection.Id);
+        if (wait <= TimeSpan.Zero)
+        {
+            LaunchRdpWithCard(connection, host, port, target, login, password, hasPassword);
+            return hasPassword ? $"RDP запущен: {target} под {login}." : $"RDP запущен для {target} ({login}, без пароля).";
+        }
+
+        // Только что запускали другую карточку на этот же адрес: mstsc ещё может читать её логин.
+        // Ждём, чтобы не подменить ему учётную запись, и запускаем эту.
+        var dispatcher = System.Windows.Application.Current.Dispatcher;
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(wait);
+            await dispatcher.InvokeAsync(() =>
+            {
+                try
+                {
+                    LaunchRdpWithCard(connection, host, port, target, login, password, hasPassword);
+                }
+                catch
+                {
+                    // Сообщение об ошибке уже показано не будет; пароль на всякий случай в буфере.
+                }
+            });
+        });
+        return $"RDP {target} ({login}) откроется через {Math.Ceiling(wait.TotalSeconds)} с — на этот адрес только что входили под другим логином.";
+    }
+
+    private static void LaunchRdpWithCard(ConnectionItem connection, string host, int port, string target,
+        string login, string password, bool hasPassword)
+    {
         try
         {
+            var prompt = false;
+            if (hasPassword)
+            {
+                WindowsCredentials.WriteRdp(host, port, login, password);
+            }
+            else
+            {
+                // Пароля в карточке нет: если в Windows сохранён вход другого пользователя на этот адрес,
+                // mstsc молча вошёл бы под ним — просим ввести пароль для логина карточки.
+                var saved = WindowsCredentials.ReadRdpUser(host, port);
+                prompt = saved is not null && !SameUser(saved, login);
+            }
+
             var rdpPath = RdpHelper.GetRdpLaunchPath(connection.Id, connection.Name);
-
-            if (!string.IsNullOrWhiteSpace(login) && !string.IsNullOrWhiteSpace(password))
-            {
-                SaveRdpCredentials(target, login, password);
-                RdpHelper.WriteRdpFileWithoutPassword(rdpPath, target, 3389, login);
-                LaunchMstsc(rdpPath);
-                return $"RDP credentials saved to Windows Credential Manager for TERMSRV/{target}. RDP запущен ({login}).";
-            }
-
-            if (!string.IsNullOrWhiteSpace(login))
-            {
-                RdpHelper.WriteRdpFileWithoutPassword(rdpPath, target, 3389, login);
-                LaunchMstsc(rdpPath);
-                return $"RDP запущен для {target} ({login}, без пароля).";
-            }
-
-            LaunchMstsc($"/v:{target}");
-            return $"Запущен mstsc для {target}.";
+            RdpHelper.WriteRdpFileWithoutPassword(rdpPath, target, 3389, login, prompt);
+            LaunchMstsc(rdpPath);
         }
         catch (Exception ex)
         {
-            if (!string.IsNullOrWhiteSpace(password))
-            {
-                ClipboardSecretService.CopySecret(password);
-            }
+            if (hasPassword) ClipboardSecretService.CopySecret(password);
+            throw new InvalidOperationException($"RDP не удалось: {ex.Message}." + (hasPassword ? " Пароль скопирован в буфер." : ""), ex);
+        }
+    }
 
-            throw new InvalidOperationException($"RDP не удалось: {ex.Message}. Пароль скопирован в буфер.", ex);
+    private static bool SameUser(string a, string b)
+    {
+        if (string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase)) return true;
+        var (ua, da) = RdpHelper.SplitLogin(a);
+        var (ub, db) = RdpHelper.SplitLogin(b);
+        return string.Equals(ua, ub, StringComparison.OrdinalIgnoreCase) &&
+               (da.Length == 0 || db.Length == 0 || string.Equals(da, db, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Запуски на один адрес под разными карточками разводятся по времени, пока mstsc читает вход.</summary>
+    private static class RdpLaunchGate
+    {
+        private static readonly TimeSpan Window = TimeSpan.FromSeconds(12);
+        private static readonly Dictionary<string, (Guid Id, DateTime At)> Last = new(StringComparer.OrdinalIgnoreCase);
+
+        public static TimeSpan Reserve(string host, Guid id)
+        {
+            lock (Last)
+            {
+                var now = DateTime.UtcNow;
+                var start = now;
+                if (Last.TryGetValue(host, out var last) && last.Id != id && now - last.At < Window)
+                {
+                    start = last.At + Window;
+                }
+
+                Last[host] = (id, start);
+                return start - now;
+            }
         }
     }
 
@@ -123,20 +201,10 @@ public static class ConnectionService
         var target = port == 3389 ? host : $"{host}:{port}";
         RdpHelper.DeleteRdpFile(connection.Id);
 
-        var deleted = WindowsCredentials.Delete($"TERMSRV/{target}");
+        var deleted = WindowsCredentials.DeleteRdp(host, port);
         return deleted
-            ? $"Удалены RDP-данные для TERMSRV/{target}."
-            : $"RDP-данных для TERMSRV/{target} в Windows не было.";
-    }
-
-    /// <summary>
-    /// 2.3.6: пароль RDP пишется в диспетчер учётных данных Windows напрямую (CredWrite), а не через cmdkey.
-    /// cmdkey принимал пароль, начинающийся с «/», за отсутствующий и молча ждал ввода в скрытой консоли —
-    /// WideS зависал и закрывался. Пароль больше не попадает и в командную строку процесса.
-    /// </summary>
-    private static void SaveRdpCredentials(string target, string login, string password)
-    {
-        WindowsCredentials.Write($"TERMSRV/{target}", login, password);
+            ? $"Удалены сохранённые в Windows входы для {target}."
+            : $"Сохранённых в Windows входов для {target} не было.";
     }
 
     private static string ConnectAnyDesk(ConnectionItem connection, AppSettingsData settings)

@@ -37,6 +37,9 @@ internal static class OpenSessionService
         var target = port == 3389 ? host : $"{host}:{port}";
         var idMarker = $"\\rdp\\{connection.Id:N}-";
         var titlePrefix = RdpHelper.SafeFileName(connection.Name) + " - ";
+        // 2.3.8: окно ищется по файлу запуска этой карточки (в пути — её Id), поэтому две карточки на один
+        // адрес с разными логинами переключаются каждая на своё окно. «/v:адрес» — только у карточек без логина.
+        var matchByAddress = string.IsNullOrWhiteSpace(connection.Login) && target.Length > 0;
 
         foreach (var process in Process.GetProcessesByName("mstsc"))
         {
@@ -48,7 +51,7 @@ internal static class OpenSessionService
                 if (commandLine is not null)
                 {
                     match = commandLine.Contains(idMarker, StringComparison.OrdinalIgnoreCase) ||
-                            (target.Length > 0 && HasArgument(commandLine, "/v:" + target));
+                            (matchByAddress && HasArgument(commandLine, "/v:" + target));
                 }
                 else
                 {

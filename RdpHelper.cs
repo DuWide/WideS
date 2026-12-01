@@ -158,7 +158,7 @@ internal static class RdpHelper
     /// <summary>Старое место файла (до 2.2.2): rdp\&lt;id&gt;.rdp.</summary>
     private static string LegacyRdpFilePath(Guid connectionId) => Path.Combine(RdpRoot, $"{connectionId:N}.rdp");
 
-    public static void WriteRdpFile(string path, string host, int port, string login, string? password)
+    public static void WriteRdpFile(string path, string host, int port, string login, string? password, bool promptForCredentials = false)
     {
         var (username, domain) = SplitLogin(login);
         var lines = new List<string>
@@ -177,7 +177,7 @@ internal static class RdpHelper
             "bitmapcachepersistenable:i:1",
             "autoreconnection enabled:i:1",
             "authentication level:i:2",
-            "prompt for credentials:i:0",
+            $"prompt for credentials:i:{(promptForCredentials ? 1 : 0)}",
             "negotiate security layer:i:1",
             "enablecredsspsupport:i:1",
             $"full address:s:{host}"
@@ -211,9 +211,9 @@ internal static class RdpHelper
         File.WriteAllText(path, content, RdpEncoding);
     }
 
-    public static void WriteRdpFileWithoutPassword(string path, string host, int port, string login)
+    public static void WriteRdpFileWithoutPassword(string path, string host, int port, string login, bool promptForCredentials = false)
     {
-        WriteRdpFile(path, host, port, login, null);
+        WriteRdpFile(path, host, port, login, null, promptForCredentials);
     }
 
     public static void DeleteRdpFile(Guid connectionId)
