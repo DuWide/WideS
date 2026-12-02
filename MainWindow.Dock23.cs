@@ -218,8 +218,8 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Состав колеса: Подключения, Проекты, Задача, Заметка, WhatsApp, Telegram, Скриншот — первая страница
-    /// (2.4.0: самые нужные первыми), дальше Буфер обмена, Музыка, Манга. Выключенные в «Настройки → Разделы»
+    /// Состав колеса (порядок задаётся в конце метода): Подключения, Проекты, Музыка, WhatsApp, Telegram, Буфер обмена, Скриншот — первая страница
+    /// (2.4.1: самые нужные первыми), дальше Задача, Заметка, Манга. Выключенные в «Настройки → Разделы»
     /// пропадают сразу.
     /// </summary>
     private List<RadialAction> BuildRadialActions()
@@ -290,7 +290,10 @@ public partial class MainWindow
             actions.Add(new("manga", "Манга", "manga", () => { ShowFromTray(); ActivateView("manga"); }, SiteDomain(MangaHomeUri().Host)));
         }
 
-        return actions;
+        // 2.4.1: первая страница — Подключения, Проекты, Музыка, WhatsApp, Telegram, Буфер обмена, Скриншот;
+        // Задача, Заметка и Манга — на второй через «Ещё». Выключенные разделы просто пропускаются.
+        string[] order = ["connections", "projects", "music", "whatsapp", "telegram", "clipboard", "screenshot", "task", "note", "manga"];
+        return actions.OrderBy(a => Array.IndexOf(order, a.Key) is var i and >= 0 ? i : order.Length).ToList();
     }
 
     private void OpenSectionFromDock(string key)

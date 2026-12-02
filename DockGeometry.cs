@@ -66,7 +66,8 @@ public static class DockGeometry
     }
 
     /// <summary>Начало веера внешнего кольца из count долек вокруг родителя.</summary>
-    public static double SubStart(double parentAngle, int count) => parentAngle - Math.Min(count, PerPage) * SubStep / 2;
+    public static double SubStart(double parentAngle, int count) =>
+        count >= PerPage ? parentAngle - SubStep / 2 : parentAngle - count * SubStep / 2; // полный круг: 1-я долька над родителем, дальше по часовой
 
     public static double SubMid(double parentAngle, int count, int k) => SubStart(parentAngle, count) + SubStep * (k + 0.5);
 

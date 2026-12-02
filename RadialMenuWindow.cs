@@ -217,7 +217,7 @@ public sealed class RadialMenuWindow : Window
         _actions = actions;
         _connectionRays = connections
             .Select(c => new RadialRay(c.Name, () => connect(c), () => showPassword(c), "nav-connections", c.IsFavorite,
-                $"{c.Name} {c.Address} {c.Tags}", "Enter — подключиться · ПКМ — пароль",
+                $"{c.Name} {c.Address} {c.Tags}", "Enter · ПКМ — пароль",
                 c.Type.Equals("AnyDesk", StringComparison.OrdinalIgnoreCase) ? "AnyDesk" : c.Type.Equals("RDP", StringComparison.OrdinalIgnoreCase) ? "RDP" : null))
             .ToList();
         if (_mainPage >= MainPageCount) _mainPage = 0;
