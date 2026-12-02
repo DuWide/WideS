@@ -266,7 +266,7 @@ public partial class MainWindow
             case "dock":
                 yield return SettingsGroup(null,
                     DockTriggerRow(),
-                    SettingRow("Вид Dock", $"Кольцо иконок у курсора или панель внизу экрана, как раньше. Дополнительно — {AppHotkeys.Text("global.dock")} (меняется в «Горячих клавишах»)",
+                    SettingRow("Вид Dock", $"Колесо из долек у курсора или панель внизу экрана, как раньше. Дополнительно — {AppHotkeys.Text("global.dock")} (меняется в «Горячих клавишах»)",
                         SettingCombo([("Круговое меню", "Radial"), ("Панель внизу", "Bar")], UseRadialDock ? "Radial" : "Bar",
                             v => { _settings.DockStyle = v; SaveSettingsQuietly("вид Dock"); _radialMenu?.HideMenu(); _dockWindow?.HideDock(); ShowSettings(); })),
                     UseRadialDock ? null : SettingRow("Положение панели", "Где появляется панель",
@@ -274,9 +274,9 @@ public partial class MainWindow
                             v => { _settings.DockPosition = v; SaveSettingsQuietly("положение Dock"); })),
                     UseRadialDock ? null : SettingRow("Автоскрытие", "Прятать панель, когда фокус уходит в другое окно",
                         SettingSwitch(_settings.DockAutoHide, v => { _settings.DockAutoHide = v; SaveSettingsQuietly("автоскрытие Dock"); }, "Автоскрытие Dock")));
-                yield return SettingsGroup("Кольцо",
-                    SettingRow("Иконки", "Подключения, WhatsApp, Telegram, задача, заметка, скриншот, буфер обмена, музыка, манга. Выключенные в «Разделах» не показываются", null),
-                    SettingRow("Подключения", "Наведите — раскроются лучами: избранные и частые первыми, 1–9 — по номеру, колесо — страницы, печатайте — поиск, правый щелчок — пароль", null),
+                yield return SettingsGroup("Колесо",
+                    SettingRow("Дольки", "Подключения, проекты, задача, заметка, WhatsApp, Telegram, скриншот; дальше — «Ещё» или колесо мыши: буфер обмена, музыка, манга. Выключенные в «Разделах» не показываются", null),
+                    SettingRow("Подключения", "Наведите — вокруг раскроется внешнее кольцо: избранные и частые первыми, 1–8 — по номеру, колесо мыши — страницы, печатайте — поиск, правый щелчок — пароль", null),
                     SettingRow("Музыка", "Щелчок — раздел, правый щелчок — играть / пауза", null));
                 yield return SettingsGroup("Буфер обмена",
                     SettingRow("История буфера", "Последние 30 записей: текст, файлы, картинки. Пароли из WideS не запоминаются",
