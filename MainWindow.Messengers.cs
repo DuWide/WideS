@@ -97,6 +97,10 @@ public partial class MainWindow
     /// <summary>Счётчик в боковом меню, на значке панели задач (Overlay) и в трее.</summary>
     private void UpdateUnreadIndicators()
     {
+        if (_dynamicIsland is { IsVisible: true })
+        {
+            _dynamicIsland.UpdateUnread(_messengerWebApps?.WhatsAppUnread ?? 0, _messengerWebApps?.TelegramUnread ?? 0);
+        }
         var whatsApp = _messengerWebApps?.WhatsAppUnread ?? 0;
         var telegram = _messengerWebApps?.TelegramUnread ?? 0;
         var total = whatsApp + telegram;

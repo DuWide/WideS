@@ -285,6 +285,7 @@ public partial class MainWindow : Window
                     () => _ = _mediaService.NextAsync(),
                     ShowFromTray);
                 _dynamicIsland.ApplyAccent(ThemeService.GlowPrimaryColor(_settings.AccentTheme));
+                WireDynamicIsland(_dynamicIsland);
             }
             _dynamicIsland.ShowIsland();
         }

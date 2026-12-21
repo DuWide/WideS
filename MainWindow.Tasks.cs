@@ -387,6 +387,7 @@ public partial class MainWindow
 
     private void UpdateActiveTaskPill()
     {
+        PushIslandState();
         // 2.1.1: плашка активной задачи в шапке убрана по просьбе пользователя — статус «В работе» виден в разделе «Задачи».
         ActiveTaskPill.Visibility = Visibility.Collapsed;
         _activeTaskPillId = null;
