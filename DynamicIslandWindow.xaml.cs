@@ -34,7 +34,7 @@ public partial class DynamicIslandWindow : Window
 
     private const double CompactWidth = 268;
     private const double CompactHeight = 38;
-    private const double ExpandedWidth = 420;
+    private const double ExpandedWidth = 470;
     private const double ExpandedBaseHeight = 104;   // плеер + нижняя строка
     private const double MiddleRowHeight = 44;       // строка задачи / чипов мессенджеров
 
@@ -469,14 +469,15 @@ public partial class DynamicIslandWindow : Window
         {
             var left = endExp - DateTime.Now;
             if (left < TimeSpan.Zero) left = TimeSpan.Zero;
-            TimerStatusText.Text = $"{(int)left.TotalMinutes:00}:{left.Seconds:00}";
-            TimerStatusText.Visibility = Visibility.Visible;
-            BtnStopTimer.Visibility = Visibility.Visible;
+            FocusTimerText.Text = $"{(int)left.TotalMinutes:00}:{left.Seconds:00}";
+            BtnFocusTimer.Background = new SolidColorBrush(WpfColor.FromArgb(0x33, 0xFF, 0xB0, 0x20));
+            BtnFocusTimer.ToolTip = "Остановить фокус-таймер";
         }
         else
         {
-            TimerStatusText.Visibility = Visibility.Collapsed;
-            BtnStopTimer.Visibility = Visibility.Collapsed;
+            FocusTimerText.Text = "25:00";
+            BtnFocusTimer.Background = new SolidColorBrush(WpfColor.FromArgb(0x14, 0xFF, 0xFF, 0xFF));
+            BtnFocusTimer.ToolTip = "Фокус-таймер на 25 минут — клик запускает";
         }
     }
 
@@ -520,25 +521,19 @@ public partial class DynamicIslandWindow : Window
 
     }
 
-    private bool MiddleRowVisible => _task is not null || _waUnread > 0 || _tgUnread > 0;
+    private bool MiddleRowVisible => _task is not null;
 
     private void UpdateMiddleRow()
     {
         var hasTask = _task is not null;
-        var hasChips = _waUnread > 0 || _tgUnread > 0;
-
         TaskStrip.Visibility = hasTask ? Visibility.Visible : Visibility.Collapsed;
         WaChip.Visibility = _waUnread > 0 ? Visibility.Visible : Visibility.Collapsed;
         TgChip.Visibility = _tgUnread > 0 ? Visibility.Visible : Visibility.Collapsed;
         WaChipCount.Text = FormatCount(_waUnread);
         TgChipCount.Text = FormatCount(_tgUnread);
-        MiddleRow.Visibility = hasTask || hasChips ? Visibility.Visible : Visibility.Collapsed;
-
-        // Если задачи нет, чипы занимают всю строку слева.
-        Grid.SetColumn(MessengerChips, hasTask ? 1 : 0);
-        Grid.SetColumnSpan(MessengerChips, hasTask ? 1 : 2);
-        MessengerChips.Margin = hasTask ? new Thickness(8, 0, 0, 0) : new Thickness(0);
-        MessengerChips.HorizontalAlignment = hasTask ? System.Windows.HorizontalAlignment.Right : System.Windows.HorizontalAlignment.Left;
+        WaChipCount.Visibility = _waUnread > 0 ? Visibility.Visible : Visibility.Collapsed;
+        TgChipCount.Visibility = _tgUnread > 0 ? Visibility.Visible : Visibility.Collapsed;
+        MiddleRow.Visibility = hasTask ? Visibility.Visible : Visibility.Collapsed;
 
         if (_expanded && !_dragOver) AnimatePill(ExpandedWidth, ExpandedHeight, 240);
     }
@@ -577,6 +572,14 @@ public partial class DynamicIslandWindow : Window
             CompactGrid.Visibility = Visibility.Visible;
             ApplyContextBorder();
         }
+    }
+
+    /// <summary>3.0.3: клик по свёрнутому острову во время тоста мессенджера открывает этот чат.</summary>
+    private void Pill_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_expanded || _toastText is null || DateTime.Now >= _toastUntil) return;
+        if (_toastKind == ToastKind.WhatsApp) { e.Handled = true; OpenMessengerRequested?.Invoke("whatsapp"); }
+        else if (_toastKind == ToastKind.Telegram) { e.Handled = true; OpenMessengerRequested?.Invoke("telegram"); }
     }
 
     private void Pill_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
@@ -683,10 +686,11 @@ public partial class DynamicIslandWindow : Window
     private void Prev_Click(object sender, RoutedEventArgs e) => _onPrev();
     private void PlayPause_Click(object sender, RoutedEventArgs e) => _onPlayPause();
     private void Next_Click(object sender, RoutedEventArgs e) => _onNext();
-    private void Timer5_Click(object sender, RoutedEventArgs e) => StartQuickTimer(5);
-    private void Timer15_Click(object sender, RoutedEventArgs e) => StartQuickTimer(15);
-    private void Timer25_Click(object sender, RoutedEventArgs e) => StartQuickTimer(25);
-    private void TimerStop_Click(object sender, RoutedEventArgs e) => StopQuickTimer();
+    private void FocusTimer_Click(object sender, RoutedEventArgs e)
+    {
+        if (_timerEndsAt is null) StartQuickTimer(25);
+        else StopQuickTimer();
+    }
     private void OpenMain_Click(object sender, RoutedEventArgs e) => _onOpenMain();
     private void OpenMain_Click(object sender, MouseButtonEventArgs e) => _onOpenMain();
 
