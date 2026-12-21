@@ -182,12 +182,11 @@ public partial class MainWindow
         AddNav("Подключения", "connections", ShowConnections);
         AddNav("Задачи", "tasks", ShowTasks);
         // 3.0: разделы можно выключить в «Настройки → Разделы».
-        if (SectionEnabled("media") || SectionEnabled("messengers") || SectionEnabled("music") || SectionEnabled("tiktok") || SectionEnabled("manga"))
+        if (SectionEnabled("messengers") || SectionEnabled("music") || SectionEnabled("tiktok") || SectionEnabled("manga"))
         {
             AddNavGroup("Личное и медиа");
         }
 
-        if (SectionEnabled("media")) AddNav("Медиа и хотелки", "media", ShowMediaShelf);
         if (SectionEnabled("messengers")) AddNav("Мессенджеры", "messengers", ShowMessengers);
         if (SectionEnabled("music")) AddNav("Музыка", "music", ShowMusic);
         if (SectionEnabled("tiktok")) AddNav("TikTok", "tiktok", ShowTikTok);

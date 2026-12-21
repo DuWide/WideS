@@ -236,7 +236,6 @@ public partial class MainWindow
                     SettingRow(title, hint, SettingSwitch(SectionEnabled(key), v => SetSectionEnabled(key, v), title));
 
                 yield return SettingsGroup("Показывать разделы",
-                    SectionRow("media", "Медиа и хотелки", "Личная визуальная полка игр, фильмов, манги и гаджетов"),
                     SectionRow("whatsapp", "WhatsApp", "Вкладка в «Мессенджерах» и иконка в Dock. Выключенный не загружается, его счётчик и уведомления пропадают"),
                     SectionRow("telegram", "Telegram", "Вкладка в «Мессенджерах» и иконка в Dock. Выключены оба — раздел «Мессенджеры» скрыт"),
                     SectionRow("music", "Музыка", "YouTube Music. Мини-плеер для музыки из других программ остаётся"),

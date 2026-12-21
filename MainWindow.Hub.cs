@@ -343,21 +343,6 @@ public partial class MainWindow
         };
         btnRow.Children.Add(openBtn);
 
-        if (SectionEnabled("media"))
-        {
-            var shelfBtn = new WpfButton
-            {
-                Content = "Полка",
-                Style = RequireStyle("GhostButton"),
-                Height = 30,
-                Padding = new Thickness(10, 0, 10, 0),
-                FontSize = 12,
-                Margin = new Thickness(8, 0, 0, 0)
-            };
-            shelfBtn.Click += (_, _) => ShowMediaShelf();
-            btnRow.Children.Add(shelfBtn);
-        }
-
         stack.Children.Add(caption);
         stack.Children.Add(titleText);
         stack.Children.Add(chapterText);

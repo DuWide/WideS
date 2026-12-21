@@ -37,7 +37,6 @@ public partial class MainWindow : Window
     private readonly JsonFileStore<TasksStoreData> _tasksStore = new(AppPaths.TasksJson);
     private readonly JsonFileStore<ActivityStoreData> _activityStore = new(AppPaths.ActivityJson);
     private readonly JsonFileStore<ProjectTemplatesStoreData> _templatesStore = new(AppPaths.ProjectTemplatesJson);
-    private readonly JsonFileStore<MediaShelfStoreData> _mediaShelfStore = new(AppPaths.MediaShelfJson);
 
     private ProjectStoreData _projects = new();
     private NotesStoreData _notes = new();
@@ -46,7 +45,6 @@ public partial class MainWindow : Window
     private TasksStoreData _tasks = new();
     private ActivityStoreData _activity = new();
     private ProjectTemplatesStoreData _templates = new();
-    private MediaShelfStoreData _mediaShelf = new();
     private DynamicIslandWindow? _dynamicIsland;
     private ProjectProfile? _selectedProject;
     private ProjectProfile? _focusProject;
@@ -430,22 +428,6 @@ public partial class MainWindow : Window
         _tasks = _tasksStore.Load();
         _activity = _activityStore.Load();
         _templates = _templatesStore.Load();
-        try
-        {
-            _mediaShelf = _mediaShelfStore.Load();
-        }
-        catch (Exception ex)
-        {
-            // Полка — личные хотелки; битый файл не должен мешать запуску. Сам файл JsonFileStore не трогает.
-            _mediaShelf = new MediaShelfStoreData();
-            AddLog("ERR", "Не удалось прочитать media-shelf.json: " + ex.Message);
-        }
-        _mediaShelf.Items ??= [];
-        _mediaShelf.Items.RemoveAll(i => i is null);
-        foreach (var i in _mediaShelf.Items)
-        {
-            i.Title ??= ""; i.Category ??= "Игры"; i.Status ??= "Хочу"; i.Url ??= ""; i.CoverUrl ??= ""; i.CoverLocalPath ??= ""; i.Note ??= "";
-        }
         EnsureProjectTemplateDefaults();
         MigrateCreatedAtDefaults();
         RunProjectsV3Migration();
@@ -510,7 +492,6 @@ public partial class MainWindow : Window
     {
         "hub" => "home",
         "inbox" => "plus",
-        "media" => "manga",
         "projects" => "nav-projects",
         "tasks" => "nav-tasks",
         "notes" => "nav-notes",
@@ -592,7 +573,7 @@ public partial class MainWindow : Window
         var key = viewKey ?? _currentViewKey ?? "projects";
         string? sideKey = key switch
         {
-            "hub" or "inbox" or "media" or "notes" or "connections" or "tasks" or "messengers" or "music" or "tiktok" or "manga" or "settings" => key,
+            "hub" or "inbox" or "notes" or "connections" or "tasks" or "messengers" or "music" or "tiktok" or "manga" or "settings" => key,
             _ => key.StartsWith("project:", StringComparison.OrdinalIgnoreCase) ? "projects" : null
         };
         if (sideKey is not null)
@@ -990,7 +971,6 @@ public partial class MainWindow : Window
             {
                 case "hub": ShowHub(); break;
                 case "inbox": ShowInbox(); break;
-                case "media": ShowMediaShelf(); break;
                 case "notes": ShowNotes(); break;
                 case "connections": ShowConnections(); break;
                 case "projects": ShowHub(); break;
@@ -1022,7 +1002,6 @@ public partial class MainWindow : Window
         {
             "hub" => "Личный Хаб",
             "inbox" => "Инбокс",
-            "media" => "Медиа и хотелки",
             "notes" => "Заметки",
             "connections" => "Подключения",
             "projects" => "Личный Хаб",

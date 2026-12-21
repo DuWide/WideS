@@ -181,7 +181,6 @@ public sealed class AppSettingsData
     public bool DynamicIslandEnabled { get; set; } = true;
 
     /// <summary>3.0: показывать личный раздел «Медиа и хотелки».</summary>
-    public bool ShowMediaShelfSection { get; set; } = true;
 
     /// <summary>3.0: сортировка заметок (recent, title, group) и задач (status, date, title, group).</summary>
     public string NotesSort { get; set; } = "recent";
@@ -277,39 +276,3 @@ public sealed class ScanResult
     public List<string> ResultFiles { get; } = [];
 }
 
-/// <summary>3.0: элемент личной полки «Медиа и хотелки» (игры, фильмы, манга, гаджеты).</summary>
-public sealed class MediaShelfItem
-{
-    public Guid Id { get; set; } = Guid.NewGuid();
-    public string Title { get; set; } = "";
-    /// <summary>Игры | Фильмы и сериалы | Манга | Гаджеты</summary>
-    public string Category { get; set; } = "Игры";
-    /// <summary>Хочу | В процессе | Готово</summary>
-    public string Status { get; set; } = "Хочу";
-    public string Url { get; set; } = "";
-    public string CoverUrl { get; set; } = "";
-    public string CoverLocalPath { get; set; } = "";
-    public int Rating { get; set; }
-    public string Note { get; set; } = "";
-    public DateTime CreatedAt { get; set; } = DateTime.Now;
-    public DateTime UpdatedAt { get; set; } = DateTime.Now;
-
-    public string StatusDisplayLabel() => Status switch
-    {
-        "В процессе" => Category switch
-        {
-            "Игры" => "Играю",
-            "Фильмы и сериалы" => "Смотрю",
-            "Манга" => "Читаю",
-            "Гаджеты" => "Выбираю",
-            _ => "В процессе"
-        },
-        "Готово" => Category == "Гаджеты" ? "Куплено" : "Готово",
-        _ => "Хочу"
-    };
-}
-
-public sealed class MediaShelfStoreData
-{
-    public List<MediaShelfItem> Items { get; set; } = [];
-}

@@ -23,7 +23,6 @@ public partial class MainWindow
         "music" => _settings.ShowMusicSection,
         "tiktok" => _settings.ShowTikTokSection,
         "manga" => _settings.ShowMangaSection,
-        "media" => _settings.ShowMediaShelfSection,
         _ => true
     };
 
@@ -44,7 +43,6 @@ public partial class MainWindow
             case "music": _settings.ShowMusicSection = enabled; break;
             case "tiktok": _settings.ShowTikTokSection = enabled; break;
             case "manga": _settings.ShowMangaSection = enabled; break;
-            case "media": _settings.ShowMediaShelfSection = enabled; break;
         }
 
         SaveSettingsQuietly("разделы");
@@ -288,12 +286,7 @@ public partial class MainWindow
 
         // 2.4.1: первая страница — Подключения, Проекты, Музыка, WhatsApp, Telegram, Буфер обмена, Скриншот;
         // Задача, Заметка и Манга — на второй через «Ещё». Выключенные разделы просто пропускаются.
-        if (SectionEnabled("media"))
-        {
-            actions.Add(new("media", "Полка", "manga", () => OpenSectionFromDock("media"), "медиа и хотелки"));
-        }
-
-        string[] order = ["connections", "hub", "music", "whatsapp", "telegram", "clipboard", "screenshot", "task", "note", "manga", "media"];
+        string[] order = ["connections", "hub", "music", "whatsapp", "telegram", "clipboard", "screenshot", "task", "note", "manga"];
         return actions.OrderBy(a => Array.IndexOf(order, a.Key) is var i and >= 0 ? i : order.Length).ToList();
     }
 
