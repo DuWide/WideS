@@ -106,6 +106,9 @@ public sealed class WebAppView : WpfUserControl, IWebNavigationHost, IWebToolsHo
     /// <summary>Заголовок страницы сменился (WhatsApp/Telegram пишут туда число непрочитанных: «(3) WhatsApp»).</summary>
     public event EventHandler<string>? DocumentTitleChanged;
 
+    /// <summary>3.0.1: сообщение страницы через chrome.webview.postMessage (JSON).</summary>
+    public event Action<string>? WebMessageJson;
+
     /// <summary>Текущий заголовок страницы (пусто, пока браузер не запущен).</summary>
     public string DocumentTitle => _webView.CoreWebView2?.DocumentTitle ?? "";
 
@@ -326,6 +329,17 @@ public sealed class WebAppView : WpfUserControl, IWebNavigationHost, IWebToolsHo
         core.SourceChanged += Core_SourceChanged;
         core.ContainsFullScreenElementChanged += Core_ContainsFullScreenElementChanged;
         core.DocumentTitleChanged += (_, _) => DocumentTitleChanged?.Invoke(this, core.DocumentTitle ?? "");
+        core.WebMessageReceived += (_, e) =>
+        {
+            try
+            {
+                WebMessageJson?.Invoke(e.WebMessageAsJson);
+            }
+            catch
+            {
+                // Сообщение без JSON — не наше.
+            }
+        };
         core.DOMContentLoaded += (_, _) => DocumentReady?.Invoke(this, EventArgs.Empty);
     }
 

@@ -42,6 +42,22 @@ public static class ProjectMigrationService
         ActivityStoreData activity,
         AppSettingsData settings)
     {
+        // 3.0.1: старый или повреждённый JSON может содержать null вместо списка или строки.
+        projects.Projects ??= [];
+        notes.Notes ??= [];
+        tasks.Tasks ??= [];
+        connections.Connections ??= [];
+        activity.Entries ??= [];
+        projects.Projects.RemoveAll(p => p is null);
+        notes.Notes.RemoveAll(n => n is null);
+        tasks.Tasks.RemoveAll(t => t is null);
+        connections.Connections.RemoveAll(c => c is null);
+        activity.Entries.RemoveAll(e => e is null);
+        foreach (var p in projects.Projects) { p.Name ??= ""; }
+        foreach (var n in notes.Notes) { n.Title ??= ""; n.Category ??= ""; n.Tags ??= ""; n.Text ??= ""; n.Group ??= ""; n.ImagePath ??= ""; }
+        foreach (var t in tasks.Tasks) { t.Title ??= ""; t.Description ??= ""; t.Status ??= ""; t.Group ??= ""; }
+        foreach (var c in connections.Connections) { c.Name ??= ""; c.Tags ??= ""; c.Comment ??= ""; c.Group ??= ""; c.Address ??= ""; c.Type ??= ""; }
+
         var hasUnmigratedNotes = notes.Notes.Any(n => n.WorkspaceId is not null);
         var hasUnmigratedTasks = tasks.Tasks.Any(t => t.WorkspaceId is not null);
         var hasUnmigratedConnections = connections.Connections.Any(c => c.WorkspaceId is not null);
@@ -219,18 +235,26 @@ public static class ProjectMigrationService
         try
         {
             // Оставляем максимум 1 свежий бэкап (правило Олега против мусора).
-            foreach (var old in Directory.GetFiles(dataDirectory, "backup-pre-v3-*.zip"))
+            // Сначала собираем новый архив во временный файл: если запись не удалась, прежний бэкап не теряется.
+            var zipPath = Path.Combine(dataDirectory, $"backup-pre-v3-{DateTime.Now:yyyyMMdd}.zip");
+            var tempPath = zipPath + ".tmp";
+            if (File.Exists(tempPath)) File.Delete(tempPath);
+            using (var archive = ZipFile.Open(tempPath, ZipArchiveMode.Create))
             {
-                try { File.Delete(old); } catch { }
+                foreach (var file in existingFiles)
+                {
+                    archive.CreateEntryFromFile(file, Path.GetFileName(file), CompressionLevel.Optimal);
+                }
             }
 
-            var zipPath = Path.Combine(dataDirectory, $"backup-pre-v3-{DateTime.Now:yyyyMMdd}.zip");
             if (File.Exists(zipPath)) File.Delete(zipPath);
+            File.Move(tempPath, zipPath);
 
-            using var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create);
-            foreach (var file in existingFiles)
+            // Оставляем максимум 1 свежий бэкап (правило Олега против мусора).
+            foreach (var old in Directory.GetFiles(dataDirectory, "backup-pre-v3-*.zip"))
             {
-                archive.CreateEntryFromFile(file, Path.GetFileName(file), CompressionLevel.Optimal);
+                if (string.Equals(Path.GetFullPath(old), Path.GetFullPath(zipPath), StringComparison.OrdinalIgnoreCase)) continue;
+                try { File.Delete(old); } catch { }
             }
             return zipPath;
         }

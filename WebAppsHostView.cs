@@ -19,7 +19,7 @@ public static class WebAppDefinitions
         // на которую опирается компактный режим; вход в аккаунт уже сделан в ней.
         new Uri("https://web.telegram.org/k/"),
         ["telegram.org"],
-        MessengerCompactScript.Source);
+        MessengerCompactScript.Source + "\n" + TelegramUnreadScript.Source);
 
     public static WebAppDefinition YouTubeMusic { get; } = new(
         "YouTube Music",
@@ -146,7 +146,10 @@ public sealed class MessengerWebAppsView : WpfUserControl, IWebNavigationHost, I
         _whatsApp.ZoomPercentChanged += ChildZoomChanged;
         _telegram.ZoomPercentChanged += ChildZoomChanged;
         _whatsApp.DocumentTitleChanged += (_, title) => SetUnread(WhatsAppKey, ParseUnread(title));
-        _telegram.DocumentTitleChanged += (_, title) => SetUnread(TelegramKey, ParseUnread(title));
+        // 3.0.1: Telegram Web не пишет «(N)» в заголовок, как WhatsApp, — число приходит из скрипта по бейджам
+        // списка чатов; заголовок остаётся запасным источником (форматы «3 notifications» / «3 уведомления»).
+        _telegram.DocumentTitleChanged += (_, title) => SetTelegramTitleCount(ParseTelegramTitle(title));
+        _telegram.WebMessageJson += OnTelegramMessage;
         // Новый документ (перезагрузка страницы) — состояние режима передаём заново.
         _whatsApp.DocumentReady += (_, _) => { _compactApplied.Remove(_whatsApp); ApplyCompact(_whatsApp); };
         _telegram.DocumentReady += (_, _) => { _compactApplied.Remove(_telegram); ApplyCompact(_telegram); };
@@ -261,6 +264,70 @@ public sealed class MessengerWebAppsView : WpfUserControl, IWebNavigationHost, I
         if (_hasTelegram) _ = InitializeWithoutThrowingAsync(_telegram);
     }
 
+    private static readonly System.Text.RegularExpressions.Regex TelegramTitlePattern =
+        new(@"^\s*(\d{1,4})\s+\S", System.Text.RegularExpressions.RegexOptions.Compiled);
+    private bool _telegramDomReported;
+    private int _telegramTitleCount;
+    private readonly System.Windows.Threading.DispatcherTimer _telegramTitleZeroTimer = new() { Interval = TimeSpan.FromMilliseconds(2500) };
+
+    /// <summary>Заголовок Telegram: «(3) Telegram», «3 notifications», «3 уведомления»; без числа — 0.</summary>
+    public static int ParseTelegramTitle(string? title)
+    {
+        var paren = ParseUnread(title);
+        if (paren > 0) return paren;
+        if (string.IsNullOrWhiteSpace(title)) return 0;
+        var m = TelegramTitlePattern.Match(title);
+        return m.Success && int.TryParse(m.Groups[1].Value, out var count) ? count : 0;
+    }
+
+    private void OnTelegramMessage(string json)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            if (root.ValueKind != System.Text.Json.JsonValueKind.Object ||
+                !root.TryGetProperty("wides", out var kind) || kind.GetString() != "tg-unread" ||
+                !root.TryGetProperty("count", out var c) || !c.TryGetInt32(out var count))
+            {
+                return;
+            }
+
+            _telegramDomReported = true;
+            _telegramTitleZeroTimer.Stop();
+            SetUnread(TelegramKey, Math.Max(0, count));
+        }
+        catch
+        {
+            // Чужие сообщения страницы игнорируем.
+        }
+    }
+
+    private void SetTelegramTitleCount(int count)
+    {
+        // Пока скрипт присылает счётчик по бейджам, заголовок не используем (он мигает и зависит от фокуса).
+        if (_telegramDomReported) return;
+        if (count > 0)
+        {
+            _telegramTitleZeroTimer.Stop();
+            _telegramTitleCount = count;
+            SetUnread(TelegramKey, count);
+            return;
+        }
+
+        // Заголовок Telegram раз в секунду возвращается к «Telegram» — ноль принимаем, только если он держится.
+        if (_unread[TelegramKey] == 0 || _telegramTitleZeroTimer.IsEnabled) return;
+        _telegramTitleZeroTimer.Tick -= TelegramTitleZeroTick;
+        _telegramTitleZeroTimer.Tick += TelegramTitleZeroTick;
+        _telegramTitleZeroTimer.Start();
+    }
+
+    private void TelegramTitleZeroTick(object? sender, EventArgs e)
+    {
+        _telegramTitleZeroTimer.Stop();
+        if (!_telegramDomReported) SetUnread(TelegramKey, 0);
+    }
+
     public static int ParseUnread(string? title)
     {
         if (string.IsNullOrWhiteSpace(title)) return 0;
@@ -282,6 +349,8 @@ public sealed class MessengerWebAppsView : WpfUserControl, IWebNavigationHost, I
         _whatsApp.ZoomPercentChanged -= ChildZoomChanged;
         _telegram.ZoomPercentChanged -= ChildZoomChanged;
         _whatsApp.Dispose();
+        _telegramTitleZeroTimer.Stop();
+        _telegram.WebMessageJson -= OnTelegramMessage;
         _telegram.Dispose();
     }
 

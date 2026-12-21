@@ -304,6 +304,8 @@ public partial class MainWindow
         PageSubtitle.ToolTip = null;
         SetSubtitle(subtitle);
         HeaderActionsPanel.Children.Clear();
+        // 3.0.1: переключатель мессенджеров слева убираем при переходе в любой другой раздел.
+        HeaderLeadingPanel.Content = null;
     }
 
     /// <summary>Подзаголовок страницы под названием (счётчики, путь проекта). Пусто — скрыт.</summary>

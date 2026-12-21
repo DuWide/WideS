@@ -39,7 +39,11 @@ public partial class MainWindow
         UseWebContentLayout();
 
         var view = EnsureMessengerView();
-        SetHeaderActions(view.TabStrip);
+        // 3.0.1: переключатель WhatsApp / Telegram — слева, сразу рядом с заголовком «Мессенджеры»,
+        // чтобы не тянуться мышью к правому краю шапки. Масштаб, «домой» и «обновить» остаются справа.
+        SetHeaderActions();
+        if (view.TabStrip.Parent is System.Windows.Controls.Panel oldParent) oldParent.Children.Remove(view.TabStrip);
+        HeaderLeadingPanel.Content = view.TabStrip;
         // Вид мог загружаться в фоне (WebPreloadHost) — переносим его в раздел без перезагрузки страниц.
         if (WebPreloadHost.Children.Contains(view))
         {

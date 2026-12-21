@@ -349,10 +349,14 @@
                             </StackPanel>
                         </Border>
 
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock x:Name="PageTitle" Text="Проекты" Style="{StaticResource PageTitleText}" FontSize="18" TextTrimming="CharacterEllipsis" />
-                            <TextBlock x:Name="PageSubtitle" Text="" FontSize="12" Foreground="{DynamicResource SubtleBrush}" TextTrimming="CharacterEllipsis"
-                                       Margin="0,1,0,0" Visibility="Collapsed" />
+                        <!-- 3.0.1: слева — заголовок раздела и (только у мессенджеров) переключатель WhatsApp / Telegram рядом с ним. -->
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock x:Name="PageTitle" Text="Проекты" Style="{StaticResource PageTitleText}" FontSize="18" TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="PageSubtitle" Text="" FontSize="12" Foreground="{DynamicResource SubtleBrush}" TextTrimming="CharacterEllipsis"
+                                           Margin="0,1,0,0" Visibility="Collapsed" />
+                            </StackPanel>
+                            <ContentControl x:Name="HeaderLeadingPanel" VerticalAlignment="Center" Margin="14,0,0,0" Focusable="False" />
                         </StackPanel>
 
                         <!-- Действия страницы: главная кнопка, вкладки мессенджеров, масштаб веб-страниц, задача в работе. -->

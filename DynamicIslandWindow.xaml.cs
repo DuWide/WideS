@@ -61,6 +61,14 @@ public partial class DynamicIslandWindow : Window
         };
 
         _tickTimer.Tick += (_, _) => OnTick();
+        // 3.0.1: смена разрешения, масштаба или подключение монитора — вернуть пилюлю наверх по центру.
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+        Closed += (_, _) =>
+        {
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+            _tickTimer.Stop();
+            _collapseTimer.Stop();
+        };
         _collapseTimer.Tick += (_, _) =>
         {
             _collapseTimer.Stop();
@@ -74,6 +82,9 @@ public partial class DynamicIslandWindow : Window
         Left = area.Left + (area.Width - Width) / 2.0;
         Top = area.Top;
     }
+
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e) =>
+        Dispatcher.BeginInvoke(PositionTopCenter);
 
     public void ShowIsland()
     {

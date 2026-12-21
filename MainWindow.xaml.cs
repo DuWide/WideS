@@ -429,7 +429,22 @@ public partial class MainWindow : Window
         _tasks = _tasksStore.Load();
         _activity = _activityStore.Load();
         _templates = _templatesStore.Load();
-        _mediaShelf = _mediaShelfStore.Load();
+        try
+        {
+            _mediaShelf = _mediaShelfStore.Load();
+        }
+        catch (Exception ex)
+        {
+            // Полка — личные хотелки; битый файл не должен мешать запуску. Сам файл JsonFileStore не трогает.
+            _mediaShelf = new MediaShelfStoreData();
+            AddLog("ERR", "Не удалось прочитать media-shelf.json: " + ex.Message);
+        }
+        _mediaShelf.Items ??= [];
+        _mediaShelf.Items.RemoveAll(i => i is null);
+        foreach (var i in _mediaShelf.Items)
+        {
+            i.Title ??= ""; i.Category ??= "Игры"; i.Status ??= "Хочу"; i.Url ??= ""; i.CoverUrl ??= ""; i.CoverLocalPath ??= ""; i.Note ??= "";
+        }
         EnsureProjectTemplateDefaults();
         MigrateCreatedAtDefaults();
         RunProjectsV3Migration();
