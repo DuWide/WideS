@@ -176,9 +176,10 @@ public partial class MainWindow
         toolbar.Margin = new Thickness(0, 0, 0, 8);
         root.Children.Add(toolbar);
 
-        var groupPills = BuildConnectionGroupPills(all);
-        Grid.SetRow(groupPills, 1);
-        root.Children.Add(groupPills);
+        if (BuildConnectionGroupDropdown(all) is { } groupDropdown)
+        {
+            AddToolbarItem(toolbar, groupDropdown);
+        }
 
         Render();
         ContentHost.Content = root;
@@ -224,31 +225,28 @@ public partial class MainWindow
         _ => string.Equals(c.Group?.Trim(), _connectionGroupFilter, StringComparison.OrdinalIgnoreCase)
     };
 
-    private WrapPanel BuildConnectionGroupPills(List<ConnectionItem> all)
+    private FrameworkElement? BuildConnectionGroupDropdown(List<ConnectionItem> all)
     {
-        var wrap = new WrapPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
-        wrap.Children.Add(MakeFilterPill("Все", all.Count, _connectionGroupFilter == "__all__", () => { _connectionGroupFilter = "__all__"; ShowConnections(); }));
-        wrap.Children.Add(MakeFilterPill("В Dock", all.Count(c => c.ShowInDock), _connectionGroupFilter == "__dock__", () => { _connectionGroupFilter = "__dock__"; ShowConnections(); }));
-        var favCount = all.Count(c => c.IsFavorite);
-        if (favCount > 0)
-            wrap.Children.Add(MakeFilterPill("Избранные", favCount, _connectionGroupFilter == "__fav__", () => { _connectionGroupFilter = "__fav__"; ShowConnections(); }));
         var groups = all.Where(c => !string.IsNullOrWhiteSpace(c.Group))
             .GroupBy(c => c.Group.Trim(), StringComparer.OrdinalIgnoreCase)
             .OrderByDescending(g => g.Count())
             .ThenBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
-        if (groups.Count > 0)
+        if (groups.Count == 0) return null;
+
+        // 3.0.3: компактный выпадающий фильтр вместо многорядных пилюль.
+        var options = new List<(string Key, string Label, int Count)>
         {
-            var noneCount = all.Count(c => string.IsNullOrWhiteSpace(c.Group));
-            if (noneCount > 0)
-                wrap.Children.Add(MakeFilterPill("Без группы", noneCount, _connectionGroupFilter == "__none__", () => { _connectionGroupFilter = "__none__"; ShowConnections(); }));
-            foreach (var g in groups)
-            {
-                var key = g.Key;
-                wrap.Children.Add(MakeFilterPill(key, g.Count(), string.Equals(_connectionGroupFilter, key, StringComparison.OrdinalIgnoreCase), () => { _connectionGroupFilter = key; ShowConnections(); }));
-            }
-        }
-        return wrap;
+            ("__all__", "Все", all.Count),
+            ("__dock__", "В Dock", all.Count(c => c.ShowInDock))
+        };
+        var favCount = all.Count(c => c.IsFavorite);
+        if (favCount > 0) options.Add(("__fav__", "Избранные", favCount));
+        var noneCount = all.Count(c => string.IsNullOrWhiteSpace(c.Group));
+        if (noneCount > 0) options.Add(("__none__", "Без группы", noneCount));
+        foreach (var g in groups) options.Add((g.Key, g.Key, g.Count()));
+        if (!options.Any(o => string.Equals(o.Key, _connectionGroupFilter, StringComparison.OrdinalIgnoreCase))) _connectionGroupFilter = "__all__";
+        return MakeGroupDropdown("__all__", _connectionGroupFilter, options, key => { _connectionGroupFilter = key; ShowConnections(); });
     }
 
     private static bool MatchesConnection(ConnectionItem c, string? query) =>

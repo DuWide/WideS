@@ -82,24 +82,19 @@ public partial class MainWindow
         Grid.SetRow(toolbar, 1);
         root.Children.Add(toolbar);
 
-        var taskGroupWrap = new WrapPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
         var taskGroups = all.Where(t => !string.IsNullOrWhiteSpace(t.Group))
             .GroupBy(t => t.Group.Trim(), StringComparer.OrdinalIgnoreCase)
             .OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase).ToList();
+        // 3.0.3: группы — компактный выпадающий фильтр в строке поиска.
         if (taskGroups.Count > 0)
         {
-            taskGroupWrap.Children.Add(MakeFilterPill("Все группы", all.Count, _taskGroupFilter == "__all__", () => { _taskGroupFilter = "__all__"; ShowTasks(); }));
+            var options = new List<(string Key, string Label, int Count)> { ("__all__", "Все группы", all.Count) };
             var noGrp = all.Count(t => string.IsNullOrWhiteSpace(t.Group));
-            if (noGrp > 0)
-                taskGroupWrap.Children.Add(MakeFilterPill("Без группы", noGrp, _taskGroupFilter == "__none__", () => { _taskGroupFilter = "__none__"; ShowTasks(); }));
-            foreach (var g in taskGroups)
-            {
-                var gKey = g.Key;
-                taskGroupWrap.Children.Add(MakeFilterPill(gKey, g.Count(), string.Equals(_taskGroupFilter, gKey, StringComparison.OrdinalIgnoreCase), () => { _taskGroupFilter = gKey; ShowTasks(); }));
-            }
+            if (noGrp > 0) options.Add(("__none__", "Без группы", noGrp));
+            foreach (var g in taskGroups) options.Add((g.Key, g.Key, g.Count()));
+            if (!options.Any(o => string.Equals(o.Key, _taskGroupFilter, StringComparison.OrdinalIgnoreCase))) _taskGroupFilter = "__all__";
+            AddToolbarItem(toolbar, MakeGroupDropdown("__all__", _taskGroupFilter, options, key => { _taskGroupFilter = key; ShowTasks(); }));
         }
-        Grid.SetRow(taskGroupWrap, 2);
-        root.Children.Add(taskGroupWrap);
         root.Children.Add(scroll);
 
         void Render()

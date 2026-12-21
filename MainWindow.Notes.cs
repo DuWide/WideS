@@ -198,24 +198,19 @@ public partial class MainWindow
         Grid.SetRow(toolbar, 1);
         root.Children.Add(toolbar);
 
-        var groupWrap = new WrapPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
         var noteGroups = all.Select(EffectiveNoteGroup).Where(g => !string.IsNullOrWhiteSpace(g))
             .GroupBy(g => g, StringComparer.OrdinalIgnoreCase)
             .OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase).ToList();
+        // 3.0.3: группы — компактный выпадающий фильтр в строке поиска, без стены пилюль.
         if (noteGroups.Count > 0)
         {
-            groupWrap.Children.Add(MakeFilterPill("Все группы", all.Count, _notesGroupFilter == "__all__", () => { _notesGroupFilter = "__all__"; RefreshNotesPage(project); }));
+            var options = new List<(string Key, string Label, int Count)> { ("__all__", "Все группы", all.Count) };
             var noGroupCount = all.Count(n => string.IsNullOrWhiteSpace(EffectiveNoteGroup(n)));
-            if (noGroupCount > 0)
-                groupWrap.Children.Add(MakeFilterPill("Без группы", noGroupCount, _notesGroupFilter == "__none__", () => { _notesGroupFilter = "__none__"; RefreshNotesPage(project); }));
-            foreach (var g in noteGroups)
-            {
-                var gKey = g.Key;
-                groupWrap.Children.Add(MakeFilterPill(gKey, g.Count(), string.Equals(_notesGroupFilter, gKey, StringComparison.OrdinalIgnoreCase), () => { _notesGroupFilter = gKey; RefreshNotesPage(project); }));
-            }
+            if (noGroupCount > 0) options.Add(("__none__", "Без группы", noGroupCount));
+            foreach (var g in noteGroups) options.Add((g.Key, g.Key, g.Count()));
+            if (!options.Any(o => string.Equals(o.Key, _notesGroupFilter, StringComparison.OrdinalIgnoreCase))) _notesGroupFilter = "__all__";
+            AddToolbarItem(toolbar, MakeGroupDropdown("__all__", _notesGroupFilter, options, key => { _notesGroupFilter = key; RefreshNotesPage(project); }));
         }
-        Grid.SetRow(groupWrap, 2);
-        root.Children.Add(groupWrap);
         Render();
         ContentHost.Content = root;
     }
