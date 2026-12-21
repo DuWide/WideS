@@ -5,6 +5,8 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using Point = System.Windows.Point;
+using Size = System.Windows.Size;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -85,6 +87,8 @@ public partial class DynamicIslandWindow : Window
     public DynamicIslandWindow(Action onPrev, Action onPlayPause, Action onNext, Action onOpenMain)
     {
         InitializeComponent();
+        PillBorder.SizeChanged += (_, _) => UpdatePillClip();
+        Loaded += (_, _) => UpdatePillClip();
         _onPrev = onPrev;
         _onPlayPause = onPlayPause;
         _onNext = onNext;
@@ -95,6 +99,7 @@ public partial class DynamicIslandWindow : Window
             var hwnd = new WindowInteropHelper(this).Handle;
             var style = GetWindowLong(hwnd, GwlExStyle);
             SetWindowLong(hwnd, GwlExStyle, style | WsExNoActivate | WsExToolWindow);
+            DisableDwmFrame(hwnd);
             PositionTopCenter();
         };
 
@@ -121,11 +126,60 @@ public partial class DynamicIslandWindow : Window
         };
     }
 
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+    /// <summary>3.0.3: без системной рамки, тени и скруглений Windows 11 у прозрачного окна острова.</summary>
+    private static void DisableDwmFrame(IntPtr hwnd)
+    {
+        try
+        {
+            var disabled = 1; // DWMNCRP_DISABLED
+            DwmSetWindowAttribute(hwnd, 2, ref disabled, sizeof(int)); // DWMWA_NCRENDERING_POLICY
+            var noRound = 1; // DWMWCP_DONOTROUND
+            DwmSetWindowAttribute(hwnd, 33, ref noRound, sizeof(int)); // DWMWA_WINDOW_CORNER_PREFERENCE
+            var noBorder = unchecked((int)0xFFFFFFFE); // DWMWA_COLOR_NONE
+            DwmSetWindowAttribute(hwnd, 34, ref noBorder, sizeof(int)); // DWMWA_BORDER_COLOR
+        }
+        catch
+        {
+            // Старые версии Windows без этих атрибутов — не критично.
+        }
+    }
+
     public void PositionTopCenter()
     {
-        var area = SystemParameters.WorkArea;
-        Left = area.Left + (area.Width - Width) / 2.0;
-        Top = area.Top;
+        // 3.0.3: остров прилеплен к самому верху монитора (не рабочей области), по центру основного экрана.
+        Left = (SystemParameters.PrimaryScreenWidth - Width) / 2.0;
+        Top = 0;
+    }
+
+    /// <summary>
+    /// 3.0.3: обрезаем пилюлю по форме «вырез сверху»: прямые верхние углы, скруглённые нижние.
+    /// ClipToBounds у Border режет только по прямоугольнику, поэтому задаём Clip явно.
+    /// </summary>
+    private void UpdatePillClip()
+    {
+        var w = PillBorder.ActualWidth > 0 ? PillBorder.ActualWidth : PillBorder.Width;
+        var h = PillBorder.ActualHeight > 0 ? PillBorder.ActualHeight : PillBorder.Height;
+        if (double.IsNaN(w) || double.IsNaN(h) || w <= 0 || h <= 0) return;
+        var r = Math.Min(_expanded ? 24 : 18, Math.Min(w / 2, h));
+        PillBorder.CornerRadius = new CornerRadius(0, 0, r, r);
+
+        var g = new StreamGeometry();
+        using (var ctx = g.Open())
+        {
+            ctx.BeginFigure(new Point(-2, -2), true, true);
+            ctx.LineTo(new Point(w + 2, -2), true, false);
+            ctx.LineTo(new Point(w, 0), true, false);
+            ctx.LineTo(new Point(w, h - r), true, false);
+            ctx.ArcTo(new Point(w - r, h), new Size(r, r), 0, false, SweepDirection.Clockwise, true, false);
+            ctx.LineTo(new Point(r, h), true, false);
+            ctx.ArcTo(new Point(0, h - r), new Size(r, r), 0, false, SweepDirection.Clockwise, true, false);
+            ctx.LineTo(new Point(0, 0), true, false);
+        }
+        g.Freeze();
+        PillBorder.Clip = g;
     }
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e) =>
@@ -464,12 +518,6 @@ public partial class DynamicIslandWindow : Window
         brush.BeginAnimation(SolidColorBrush.ColorProperty,
             new ColorAnimation(WpfColor.FromArgb((byte)(alpha * 255), c.R, c.G, c.B), TimeSpan.FromMilliseconds(220)));
 
-        var shadow = PillShadow;
-        if (shadow.IsFrozen == false)
-        {
-            shadow.Color = _expanded || alpha > 0.5 ? c : Colors.Black;
-            shadow.Opacity = _expanded || alpha > 0.5 ? 0.45 : 0.6;
-        }
     }
 
     private bool MiddleRowVisible => _task is not null || _waUnread > 0 || _tgUnread > 0;

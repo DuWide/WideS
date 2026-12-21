@@ -67,7 +67,7 @@ public partial class MainWindow
             if (sorted.Count == 0)
             {
                 feed.Children.Add(EmptyState("note", "Инбокс пуст",
-                    "Напишите мысль сверху, вставьте Ctrl+V скриншот или начните строку с [] для задачи — и нажмите Enter."));
+                    "Напишите мысль сверху, вставьте Ctrl+V скриншот и нажмите Enter. Галочка слева в строке ввода сделает запись задачей."));
                 return;
             }
 
@@ -121,7 +121,7 @@ public partial class MainWindow
             IsChecked = defaultTask,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 10, 0),
-            ToolTip = "Создать как задачу (или начните строку с «[] »)"
+            ToolTip = "Создать как задачу"
         };
         row.Children.Add(isTaskBox);
 
@@ -132,11 +132,11 @@ public partial class MainWindow
             FontSize = 13.5,
             VerticalContentAlignment = VerticalAlignment.Center,
             AcceptsReturn = false,
-            ToolTip = "Enter — сохранить · Ctrl+V — прикрепить скриншот · [] в начале — задача · #группа — тег"
+            ToolTip = "Enter — сохранить · Ctrl+V — прикрепить скриншот · галочка слева — задача · #группа — тег"
         };
         UiHelpers.ApplyWatermark(input, defaultTask
             ? "Быстрая задача — Enter чтобы добавить (#группа опционально)…"
-            : "Мысль, ссылка или Ctrl+V скриншот — Enter, или [] для задачи…");
+            : "Напишите мысль, вставьте ссылку или скриншот — Enter (галочка слева сделает задачей)");
         Grid.SetColumn(input, 1);
         row.Children.Add(input);
 

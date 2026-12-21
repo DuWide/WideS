@@ -73,13 +73,13 @@
         </Style>
     </Window.Resources>
 
-    <Grid HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,8,0,0">
+    <Grid HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,0,0,0">
         <Border x:Name="PillBorder"
                 Width="268"
                 Height="38"
-                CornerRadius="22"
-                BorderThickness="1"
-                ClipToBounds="True"
+                CornerRadius="0,0,18,18"
+                BorderThickness="1,0,1,1"
+                ClipToBounds="False"
                 AllowDrop="True"
                 MouseEnter="Pill_MouseEnter"
                 MouseLeave="Pill_MouseLeave"
@@ -96,13 +96,10 @@
             <Border.BorderBrush>
                 <SolidColorBrush x:Name="PillBorderBrush" Color="#33FFFFFF" />
             </Border.BorderBrush>
-            <Border.Effect>
-                <DropShadowEffect x:Name="PillShadow" Color="#000000" BlurRadius="26" ShadowDepth="5" Opacity="0.6" />
-            </Border.Effect>
 
             <Grid>
                 <!-- Тонкий верхний блик стекла -->
-                <Border VerticalAlignment="Top" Height="1" Margin="22,0,22,0" IsHitTestVisible="False">
+                <Border VerticalAlignment="Top" Height="1" Margin="0" IsHitTestVisible="False" Visibility="Collapsed">
                     <Border.Background>
                         <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
                             <GradientStop Color="#00FFFFFF" Offset="0" />
@@ -339,9 +336,9 @@
                 </Grid>
 
                 <!-- ===================== Оверлей перетаскивания ===================== -->
-                <Border x:Name="DropOverlay" Margin="5" CornerRadius="20" Background="#E6161A20" Visibility="Collapsed" IsHitTestVisible="False">
+                <Border x:Name="DropOverlay" Margin="3,0,3,3" CornerRadius="0,0,16,16" Background="#E6161A20" Visibility="Collapsed" IsHitTestVisible="False">
                     <Grid>
-                    <Rectangle RadiusX="20" RadiusY="20" Stroke="#FF5A66" StrokeThickness="1.6" StrokeDashArray="4,3" Margin="0.8" SnapsToDevicePixels="True" />
+                    <Rectangle RadiusX="16" RadiusY="16" Stroke="#FF5A66" StrokeThickness="1.6" StrokeDashArray="4,3" Margin="0.8" SnapsToDevicePixels="True" />
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                         <Path Data="M 22 12 h -6 l -2 3 h -4 l -2 -3 H 2 M 5.45 5.11 L 2 12 v 6 a 2 2 0 0 0 2 2 h 16 a 2 2 0 0 0 2 -2 v -6 l -3.45 -6.89 A 2 2 0 0 0 16.76 4 H 7.24 a 2 2 0 0 0 -1.79 1.11 z"
                               Stroke="#FF6B76" StrokeThickness="1.8" StrokeLineJoin="Round" Stretch="Uniform" Width="18" Height="18" VerticalAlignment="Center" />
