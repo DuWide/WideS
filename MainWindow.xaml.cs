@@ -174,7 +174,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        var snap = await _mediaService.GetSnapshotAsync();
+        var snap = await MergeMusicWebSnapshotAsync(await _mediaService.GetSnapshotAsync());
         _dynamicIsland?.UpdateMedia(snap);
         ApplyMediaToHubCard(snap);
         if (!IsVisible || WindowState == WindowState.Minimized)
@@ -278,9 +278,9 @@ public partial class MainWindow : Window
             if (_dynamicIsland is null)
             {
                 _dynamicIsland = new DynamicIslandWindow(
-                    () => _ = _mediaService.PreviousAsync(),
-                    () => _ = ToggleHubMediaAsync(),
-                    () => _ = _mediaService.NextAsync(),
+                    () => _ = IslandMediaCommandAsync("prev"),
+                    () => _ = IslandMediaCommandAsync("toggle"),
+                    () => _ = IslandMediaCommandAsync("next"),
                     ShowFromTray);
                 _dynamicIsland.ApplyAccent(ThemeService.GlowPrimaryColor(_settings.AccentTheme));
                 WireDynamicIsland(_dynamicIsland);

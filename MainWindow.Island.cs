@@ -216,3 +216,103 @@ public partial class MainWindow
         if (_currentViewKey == "inbox" && IsVisible) ShowInbox();
     }
 }
+
+// ---------- 3.0.3: трек из встроенного YouTube Music ----------
+public partial class MainWindow
+{
+    private bool _islandUsesMusicWeb;
+
+    private const string MusicStateScript = """
+        (() => {
+          const bar = document.querySelector('ytmusic-player-bar');
+          if (!bar) return null;
+          const t = bar.querySelector('.title');
+          const title = (t ? (t.getAttribute('title') || t.textContent) : '').trim();
+          if (!title) return null;
+          const b = bar.querySelector('.byline');
+          const artist = (b ? b.textContent : '').split('•')[0].trim();
+          const v = document.querySelector('video');
+          const playing = !!v && !v.paused && !v.ended;
+          return JSON.stringify({ title, artist, playing });
+        })()
+        """;
+
+    /// <summary>Читает текущий трек прямо со страницы YouTube Music внутри WideS.</summary>
+    private async Task<MediaService.Snapshot?> ReadMusicWebSnapshotAsync()
+    {
+        if (_musicWebApp is null) return null;
+        try
+        {
+            var raw = await _musicWebApp.RunScriptAsync(MusicStateScript);
+            if (string.IsNullOrWhiteSpace(raw) || raw == "null") return null;
+            var inner = System.Text.Json.JsonSerializer.Deserialize<string>(raw);
+            if (string.IsNullOrWhiteSpace(inner)) return null;
+            using var doc = System.Text.Json.JsonDocument.Parse(inner);
+            var root = doc.RootElement;
+            var title = root.GetProperty("title").GetString() ?? "";
+            if (string.IsNullOrWhiteSpace(title)) return null;
+            var artist = root.TryGetProperty("artist", out var a) ? a.GetString() ?? "" : "";
+            var playing = root.TryGetProperty("playing", out var p) && p.ValueKind == System.Text.Json.JsonValueKind.True;
+            return new MediaService.Snapshot(true, title, artist, playing, "YouTube Music", null);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Если системный плеер не показывает играющий трек, берём его из YouTube Music в WideS.</summary>
+    private async Task<MediaService.Snapshot> MergeMusicWebSnapshotAsync(MediaService.Snapshot snap)
+    {
+        _islandUsesMusicWeb = false;
+        if (snap is { HasSession: true, IsPlaying: true }) return snap;
+        var web = await ReadMusicWebSnapshotAsync();
+        if (web is null) return snap;
+        if (web.IsPlaying || !snap.HasSession)
+        {
+            _islandUsesMusicWeb = true;
+            // Обложку системной сессии оставляем, если это тот же трек.
+            if (snap.HasSession && string.Equals(snap.Title, web.Title, StringComparison.OrdinalIgnoreCase))
+            {
+                web = web with { AlbumArt = snap.AlbumArt };
+            }
+            return web;
+        }
+        return snap;
+    }
+
+    private async Task<bool> ControlMusicWebAsync(string buttonSelector)
+    {
+        if (!_islandUsesMusicWeb || _musicWebApp is null) return false;
+        try
+        {
+            await _musicWebApp.RunScriptAsync($"document.querySelector('{buttonSelector}')?.click()");
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+}
+
+public partial class MainWindow
+{
+    private async Task IslandMediaCommandAsync(string command)
+    {
+        var selector = command switch
+        {
+            "prev" => "ytmusic-player-bar .previous-button",
+            "next" => "ytmusic-player-bar .next-button",
+            _ => "ytmusic-player-bar #play-pause-button, ytmusic-player-bar .play-pause-button"
+        };
+        if (!await ControlMusicWebAsync(selector))
+        {
+            if (command == "prev") await _mediaService.PreviousAsync();
+            else if (command == "next") await _mediaService.NextAsync();
+            else await _mediaService.TogglePlayPauseAsync();
+        }
+        await Task.Delay(300);
+        await UpdateNowPlaying();
+    }
+}

@@ -17,8 +17,38 @@ public sealed class MediaService
 
     public sealed record Snapshot(bool HasSession, string Title, string Artist, bool IsPlaying, string Source, byte[]? AlbumArt);
 
+    private GlobalSystemMediaTransportControlsSession? _preferred;
+
+    /// <summary>
+    /// 3.0.3: системная «текущая» сессия может быть не той, что реально играет (например, YouTube Music
+    /// во встроенном WebView2 при другой сессии браузера). Берём играющую сессию, иначе текущую.
+    /// </summary>
     private GlobalSystemMediaTransportControlsSession? Current
-        => _manager?.GetCurrentSession();
+    {
+        get
+        {
+            if (_manager is null) return null;
+            try
+            {
+                var sessions = _manager.GetSessions();
+                GlobalSystemMediaTransportControlsSession? playing = null;
+                foreach (var s in sessions)
+                {
+                    if (s.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
+                    {
+                        playing = s;
+                        break;
+                    }
+                }
+                _preferred = playing ?? _manager.GetCurrentSession();
+            }
+            catch
+            {
+                _preferred = _manager.GetCurrentSession();
+            }
+            return _preferred;
+        }
+    }
 
     public async Task InitializeAsync()
     {
