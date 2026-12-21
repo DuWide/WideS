@@ -628,7 +628,7 @@ public partial class DynamicIslandWindow : Window
         _collapseTimer.Stop();
         SetExpanded(true);
         AnimatePill(ExpandedWidth, Math.Max(ExpandedHeight, 118), 200);
-        DropOverlay.Visibility = Visibility.Visible;
+        
         PillBorderBrush = new SolidColorBrush(WpfColor.FromArgb(0x00, 0, 0, 0));
     }
 
@@ -644,7 +644,6 @@ public partial class DynamicIslandWindow : Window
     {
         if (!_dragOver) return;
         _dragOver = false;
-        DropOverlay.Visibility = Visibility.Collapsed;
         PillBorderBrush = new SolidColorBrush(WpfColor.FromArgb(0x33, 0xFF, 0xFF, 0xFF));
         if (!PillBorder.IsMouseOver)
         {

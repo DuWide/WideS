@@ -12,7 +12,7 @@
         ShowActivated="False"
         ResizeMode="NoResize"
         Focusable="False"
-        AllowDrop="True"
+       
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
         FontFamily="Segoe UI Variable Text, Segoe UI">
@@ -80,13 +80,13 @@
                 CornerRadius="0,0,18,18"
                 BorderThickness="1,0,1,1"
                 ClipToBounds="False"
-                AllowDrop="True"
+               
                 MouseEnter="Pill_MouseEnter" MouseLeftButtonUp="Pill_MouseLeftButtonUp"
                 MouseLeave="Pill_MouseLeave"
-                DragEnter="Pill_DragEnter"
-                DragOver="Pill_DragOver"
-                DragLeave="Pill_DragLeave"
-                Drop="Pill_Drop">
+               
+               
+               
+               >
             <Border.Background>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
                     <GradientStop Color="#F218181E" Offset="0" />
@@ -309,28 +309,9 @@
                                     <TextBlock x:Name="FocusTimerText" Text="25:00" Margin="5,0,0,0" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
-                            <Button Style="{StaticResource IslandPillButton}" ToolTip="Сохранить текст или картинку из буфера обмена в Инбокс" Click="Inbox_Click" Margin="0,0,4,0">
-                                <StackPanel Orientation="Horizontal">
-                                    <Path Data="M 22 12 h -6 l -2 3 h -4 l -2 -3 H 2 M 5.45 5.11 L 2 12 v 6 a 2 2 0 0 0 2 2 h 16 a 2 2 0 0 0 2 -2 v -6 l -3.45 -6.89 A 2 2 0 0 0 16.76 4 H 7.24 a 2 2 0 0 0 -1.79 1.11 z"
-                                          Stroke="#E6E6EC" StrokeThickness="1.8" StrokeLineJoin="Round" Stretch="Uniform" Width="12" Height="12" VerticalAlignment="Center" />
-                                    <TextBlock Text="Из буфера в Инбокс" Margin="5,0,0,0" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </Button>
                         </StackPanel>
                     </Grid>
                 </Grid>
-
-                <!-- ===================== Оверлей перетаскивания ===================== -->
-                <Border x:Name="DropOverlay" Margin="3,0,3,3" CornerRadius="0,0,16,16" Background="#E6161A20" Visibility="Collapsed" IsHitTestVisible="False">
-                    <Grid>
-                    <Rectangle RadiusX="16" RadiusY="16" Stroke="#FF5A66" StrokeThickness="1.6" StrokeDashArray="4,3" Margin="0.8" SnapsToDevicePixels="True" />
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <Path Data="M 22 12 h -6 l -2 3 h -4 l -2 -3 H 2 M 5.45 5.11 L 2 12 v 6 a 2 2 0 0 0 2 2 h 16 a 2 2 0 0 0 2 -2 v -6 l -3.45 -6.89 A 2 2 0 0 0 16.76 4 H 7.24 a 2 2 0 0 0 -1.79 1.11 z"
-                              Stroke="#FF6B76" StrokeThickness="1.8" StrokeLineJoin="Round" Stretch="Uniform" Width="18" Height="18" VerticalAlignment="Center" />
-                        <TextBlock Text="Отпустите → в Инбокс" FontSize="13" FontWeight="SemiBold" Foreground="#FFFFFF" Margin="9,0,0,0" VerticalAlignment="Center" />
-                    </StackPanel>
-                    </Grid>
-                </Border>
             </Grid>
         </Border>
     </Grid>

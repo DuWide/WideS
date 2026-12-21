@@ -230,8 +230,8 @@ public partial class MainWindow
             new("connections", "Подключения", "server", () => OpenSectionFromDock("connections"),
                 dockCount > 0 ? $"{dockCount} в Dock · наведите — кольцо" : "отметьте серверы галочкой «В Dock»",
                 AltRun: () => OpenSectionFromDock("connections")),
-            new("hub", "Личный Хаб", "home", () => OpenSectionFromDock("hub"), "часы, плеер, манга, инбокс",
-                AltRun: () => OpenSectionFromDock("inbox"))
+            new("hub", "Личный Хаб", "home", () => OpenSectionFromDock("hub"), "часы, плеер, манга",
+                AltRun: () => OpenSectionFromDock("hub"))
         };
 
         // 2.3.3: Задача и Заметка — щелчок создаёт новую, правый щелчок открывает раздел.

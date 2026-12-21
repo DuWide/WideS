@@ -177,7 +177,6 @@ public partial class MainWindow
 
         AddNavGroup("Главное");
         AddNav("Личный Хаб", "hub", ShowHub);
-        AddNav("Инбокс", "inbox", ShowInbox);
         AddNav("Заметки", "notes", ShowNotes);
         AddNav("Подключения", "connections", ShowConnections);
         AddNav("Задачи", "tasks", ShowTasks);

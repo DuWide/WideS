@@ -491,7 +491,6 @@ public partial class MainWindow : Window
     private static string NavIconKey(string key) => key switch
     {
         "hub" => "home",
-        "inbox" => "plus",
         "projects" => "nav-projects",
         "tasks" => "nav-tasks",
         "notes" => "nav-notes",
@@ -573,7 +572,7 @@ public partial class MainWindow : Window
         var key = viewKey ?? _currentViewKey ?? "projects";
         string? sideKey = key switch
         {
-            "hub" or "inbox" or "notes" or "connections" or "tasks" or "messengers" or "music" or "tiktok" or "manga" or "settings" => key,
+            "hub" or "notes" or "connections" or "tasks" or "messengers" or "music" or "tiktok" or "manga" or "settings" => key,
             _ => key.StartsWith("project:", StringComparison.OrdinalIgnoreCase) ? "projects" : null
         };
         if (sideKey is not null)
@@ -970,7 +969,6 @@ public partial class MainWindow : Window
             switch (key)
             {
                 case "hub": ShowHub(); break;
-                case "inbox": ShowInbox(); break;
                 case "notes": ShowNotes(); break;
                 case "connections": ShowConnections(); break;
                 case "projects": ShowHub(); break;
@@ -1001,7 +999,6 @@ public partial class MainWindow : Window
         return key switch
         {
             "hub" => "Личный Хаб",
-            "inbox" => "Инбокс",
             "notes" => "Заметки",
             "connections" => "Подключения",
             "projects" => "Личный Хаб",

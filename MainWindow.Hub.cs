@@ -42,9 +42,7 @@ public partial class MainWindow
         EnterView("hub");
         _viewScope = "hub";
         SetTitle("Личный Хаб", BuildGreeting());
-        SetHeaderActions(
-            SecondaryAction("Инбокс", "plus", ShowInbox, "Быстрая запись или задача"),
-            SecondaryAction("Скриншот", "crop", StartScreenshot, "Снимок области экрана"));
+        SetHeaderActions();
         ContentScrollViewer.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         ContentScrollViewer.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
         ContentScrollViewer.Padding = DesignTokens.PagePadding;
@@ -53,14 +51,6 @@ public partial class MainWindow
 
         // 1. Hero: часы, дата, погода в Атырау, USD/KZT, переключатель тем настроения
         root.Children.Add(BuildHubHeroCard());
-
-        // 2. Мгновенная строка захвата мысли / задачи прямо с Хаба
-        var captureWrap = new StackPanel { Margin = new Thickness(0, 14, 0, 0) };
-        captureWrap.Children.Add(BuildInstantCaptureBar(defaultTask: false, onAdded: () =>
-        {
-            if (_currentViewKey == "hub") ShowHub();
-        }));
-        root.Children.Add(captureWrap);
 
         // 3. Две главные стеклянные карточки: Плеер YouTube Music + Продолжить мангу
         var mediaGrid = new WrapPanel { Margin = new Thickness(0, 14, 0, 0), Orientation = System.Windows.Controls.Orientation.Horizontal };
