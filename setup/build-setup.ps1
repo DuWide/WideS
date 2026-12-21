@@ -1,4 +1,4 @@
-param(
+﻿param(
     [switch]$SkipInno
 )
 
@@ -10,7 +10,9 @@ $outputDir = Join-Path $PSScriptRoot "output"
 
 Set-Location $root
 
-Get-Process -Name "WideS" -ErrorAction SilentlyContinue | Stop-Process -Force
+# 3.0.3: сборка установщика больше НЕ закрывает запущенный WideS у пользователя.
+# Раньше эта строка принудительно убивала WideS при каждой сборке (выглядело как «вылет»).
+# Закрытие приложения на время установки делает сам установщик (CloseApplications=yes).
 
 $stagingParent = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "WideS-Setup")).TrimEnd('\')
 $stagingApp = [IO.Path]::GetFullPath($appDir).TrimEnd('\')

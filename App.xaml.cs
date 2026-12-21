@@ -44,8 +44,12 @@ public partial class App : System.Windows.Application
 
         PendingCommand = command;
 
+        // 3.0.3: все необработанные исключения и завершение процесса пишем в %APPDATA%\WideS\crash.log.
+        CrashLog.Install(this);
+
         DispatcherUnhandledException += (_, args) =>
         {
+            CrashLog.Write("DispatcherUnhandledException", args.Exception);
             System.Windows.MessageBox.Show(
                 $"Ошибка приложения:\n{args.Exception.Message}",
                 "WideS",
