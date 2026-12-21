@@ -31,11 +31,17 @@ public static class AppPaths
     /// <summary>Снимок последней выгрузки и резервные копии .cfe расширения клиента.</summary>
     public static string BridgeClientStateDirectory(Guid clientId) => Path.Combine(BridgeDirectory, clientId.ToString("N"));
     public static string WebAppsDirectory => Path.Combine(DataDirectory, "web-apps");
+    public static string MediaShelfJson => Path.Combine(DataDirectory, "media-shelf.json");
+    public static string HubCacheJson => Path.Combine(DataDirectory, "hub-cache.json");
+    public static string InboxImagesDirectory => Path.Combine(DataDirectory, "inbox-images");
+    public static string MediaCoversDirectory => Path.Combine(DataDirectory, "media-covers");
 
     public static void EnsureDataDirectory()
     {
         Directory.CreateDirectory(DataDirectory);
         Directory.CreateDirectory(WebAppsDirectory);
+        Directory.CreateDirectory(InboxImagesDirectory);
+        Directory.CreateDirectory(MediaCoversDirectory);
         MigrateFromLegacyAppData();
         MigrateIfMissing("projects.json");
         MigrateIfMissing("notes.json");

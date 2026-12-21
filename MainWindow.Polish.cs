@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -175,17 +175,19 @@ public partial class MainWindow
         _navActions.Clear();
         _navCompactDividers.Clear();
 
-        AddNavGroup("Работа");
-        AddNav("Проекты", "projects", ShowProjects);
+        AddNavGroup("Главное");
+        AddNav("Личный Хаб", "hub", ShowHub);
+        AddNav("Инбокс", "inbox", ShowInbox);
         AddNav("Заметки", "notes", ShowNotes);
         AddNav("Подключения", "connections", ShowConnections);
         AddNav("Задачи", "tasks", ShowTasks);
-        // 2.3.0: разделы можно выключить в «Настройки → Разделы».
-        if (SectionEnabled("messengers") || SectionEnabled("music") || SectionEnabled("tiktok") || SectionEnabled("manga"))
+        // 3.0: разделы можно выключить в «Настройки → Разделы».
+        if (SectionEnabled("media") || SectionEnabled("messengers") || SectionEnabled("music") || SectionEnabled("tiktok") || SectionEnabled("manga"))
         {
-            AddNavGroup("Общение и медиа");
+            AddNavGroup("Личное и медиа");
         }
 
+        if (SectionEnabled("media")) AddNav("Медиа и хотелки", "media", ShowMediaShelf);
         if (SectionEnabled("messengers")) AddNav("Мессенджеры", "messengers", ShowMessengers);
         if (SectionEnabled("music")) AddNav("Музыка", "music", ShowMusic);
         if (SectionEnabled("tiktok")) AddNav("TikTok", "tiktok", ShowTikTok);
@@ -469,6 +471,7 @@ public partial class MainWindow
         RootChromeBorder.BorderThickness = new Thickness(1);
 
         _dockWindow?.RefreshTheme();
+        _dynamicIsland?.ApplyAccent(ThemeService.GlowPrimaryColor(theme));
     }
 
     private void CompleteTaskWithRecurrence(TaskItem task)

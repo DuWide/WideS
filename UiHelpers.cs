@@ -1,4 +1,4 @@
-﻿using System.Net.Sockets;
+using System.Net.Sockets;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -58,7 +58,7 @@ public static class UiHelpers
     /// Подсказка поверх пустого поля. Видна и при фокусе (поле можно сфокусировать сразу, как Spotlight),
     /// а Text остаётся пустым — значение не смешивается с подсказкой.
     /// </summary>
-    private static void ApplyWatermark(WpfTextBox box, string hint)
+    public static void ApplyWatermark(WpfTextBox box, string hint)
     {
         WatermarkAdorner? adorner = null;
         void Update()

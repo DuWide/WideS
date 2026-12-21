@@ -23,6 +23,7 @@ public partial class MainWindow
         "music" => _settings.ShowMusicSection,
         "tiktok" => _settings.ShowTikTokSection,
         "manga" => _settings.ShowMangaSection,
+        "media" => _settings.ShowMediaShelfSection,
         _ => true
     };
 
@@ -43,13 +44,14 @@ public partial class MainWindow
             case "music": _settings.ShowMusicSection = enabled; break;
             case "tiktok": _settings.ShowTikTokSection = enabled; break;
             case "manga": _settings.ShowMangaSection = enabled; break;
+            case "media": _settings.ShowMediaShelfSection = enabled; break;
         }
 
         SaveSettingsQuietly("разделы");
         if (key is "whatsapp" or "telegram")
         {
             // Состав вкладок мессенджеров изменился — пересоздаём раздел (браузер выключенного не создаётся).
-            if (ContentHost.Content == _messengerWebApps && !SectionEnabled("messengers")) ActivateView("projects");
+            if (ContentHost.Content == _messengerWebApps && !SectionEnabled("messengers")) ActivateView("hub");
             var wasOpen = _messengerWebApps is not null && ContentHost.Content == _messengerWebApps;
             DisposeSectionWebApp("messengers");
             if (SectionEnabled("messengers"))
@@ -204,7 +206,7 @@ public partial class MainWindow
 
         _dockWindow?.HideDock();
         _clipboardWindow?.HideWindow();
-        _radialMenu.Configure(BuildRadialActions(), RankedConnections(), Connect, ShowConnectionPassword);
+        _radialMenu.Configure(BuildRadialActions(), DockConnections(), Connect, ShowConnectionPassword);
         _radialMenu.ShowAtCursor(hold);
         if (_dockTrigger is not null) _dockTrigger.WatchOutsideClicks = true;
         _radialMenu.IsVisibleChanged -= RadialMenuVisibleChanged;
@@ -224,21 +226,15 @@ public partial class MainWindow
     /// </summary>
     private List<RadialAction> BuildRadialActions()
     {
+        var dockCount = _connections.Connections.Count(c => c.ShowInDock);
         var actions = new List<RadialAction>
         {
-            new("connections", "Подключения", "server", () => { }, $"{_connections.Connections.Count} · наведите — кольцо")
+            new("connections", "Подключения", "server", () => OpenSectionFromDock("connections"),
+                dockCount > 0 ? $"{dockCount} в Dock · наведите — кольцо" : "отметьте серверы галочкой «В Dock»",
+                AltRun: () => OpenSectionFromDock("connections")),
+            new("hub", "Личный Хаб", "home", () => OpenSectionFromDock("hub"), "часы, плеер, манга, инбокс",
+                AltRun: () => OpenSectionFromDock("inbox"))
         };
-
-        // 2.3.3: Проекты — во внешнем кольце только активные; щелчок и правый щелчок — раздел «Проекты».
-        var projectRays = _projects.Projects
-            .Where(p => ProjectStatusKey(p) == "Active")
-            .OrderByDescending(p => p.LastOpenedAt ?? p.CreatedAt)
-            .Select(p => new RadialRay(p.ToString(), () => OpenProjectFromDock(p), () => OpenSectionFromDock("projects"), "projects",
-                Hint: "Enter — открыть проект"))
-            .ToList();
-        actions.Add(new("projects", "Проекты", "projects", () => OpenSectionFromDock("projects"),
-            projectRays.Count > 0 ? $"активных: {projectRays.Count} · ПКМ — раздел" : "ПКМ — раздел",
-            AltRun: () => OpenSectionFromDock("projects"), Rays: projectRays, RaysHint: "щелчок по дольке — раздел"));
 
         // 2.3.3: Задача и Заметка — щелчок создаёт новую, правый щелчок открывает раздел.
         // Во внешнем кольце: активные (не выполненные) задачи и важные заметки.
@@ -292,7 +288,12 @@ public partial class MainWindow
 
         // 2.4.1: первая страница — Подключения, Проекты, Музыка, WhatsApp, Telegram, Буфер обмена, Скриншот;
         // Задача, Заметка и Манга — на второй через «Ещё». Выключенные разделы просто пропускаются.
-        string[] order = ["connections", "projects", "music", "whatsapp", "telegram", "clipboard", "screenshot", "task", "note", "manga"];
+        if (SectionEnabled("media"))
+        {
+            actions.Add(new("media", "Полка", "manga", () => OpenSectionFromDock("media"), "медиа и хотелки"));
+        }
+
+        string[] order = ["connections", "hub", "music", "whatsapp", "telegram", "clipboard", "screenshot", "task", "note", "manga", "media"];
         return actions.OrderBy(a => Array.IndexOf(order, a.Key) is var i and >= 0 ? i : order.Length).ToList();
     }
 
@@ -469,6 +470,15 @@ public partial class MainWindow
         try
         {
             _clipboardHistory = new ClipboardHistoryService(Path.Combine(AppPaths.DataDirectory, "clipboard-history.dat"), _settings.ClipboardHistorySave);
+            _clipboardHistory.Changed += () =>
+            {
+                var latest = _clipboardHistory?.Items.FirstOrDefault();
+                if (latest is not null && _dynamicIsland is { IsVisible: true })
+                {
+                    var label = !string.IsNullOrWhiteSpace(latest.Text) ? latest.Text : "Изображение";
+                    Dispatcher.BeginInvoke(() => _dynamicIsland?.ShowClipboardToast(label));
+                }
+            };
         }
         catch (Exception ex)
         {
@@ -534,7 +544,7 @@ public partial class MainWindow
             var snap = await _mediaService.GetSnapshotAsync();
             if (snap.IsPlaying == _lastMediaPlaying) return;
             _lastMediaPlaying = snap.IsPlaying;
-            if (_radialMenu is { IsShown: true }) _radialMenu.Configure(BuildRadialActions(), RankedConnections(), Connect, ShowConnectionPassword);
+            if (_radialMenu is { IsShown: true }) _radialMenu.Configure(BuildRadialActions(), DockConnections(), Connect, ShowConnectionPassword);
         }
         catch
         {

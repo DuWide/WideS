@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
@@ -18,6 +18,7 @@ namespace DevCockpit;
 public partial class MainWindow
 {
     private string _taskQuery = "";
+    private string _taskGroupFilter = "__all__";
 
     private void ShowTasks()
     {
@@ -38,6 +39,8 @@ public partial class MainWindow
 
         var root = new Grid();
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         var list = new StackPanel { Margin = new Thickness(0, 0, 8, 8) };
         var scroll = new ScrollViewer
@@ -47,7 +50,7 @@ public partial class MainWindow
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Margin = new Thickness(0, 0, -8, 0)
         };
-        Grid.SetRow(scroll, 1);
+        Grid.SetRow(scroll, 3);
 
         WpfTextBox search = null!;
         search = SearchBox("Поиск задач по названию и описанию…", () =>
@@ -57,14 +60,46 @@ public partial class MainWindow
         });
         search.Text = _taskQuery;
         void Tab(string tab) { _taskTab = tab; ShowTasks(); }
+        var quickTaskBar = BuildInstantCaptureBar(defaultTask: true, onAdded: ShowTasks);
+        quickTaskBar.Margin = new Thickness(0, 0, 0, 8);
+        Grid.SetRow(quickTaskBar, 0);
+        root.Children.Add(quickTaskBar);
+
+        void SetTaskSort(string s) { _settings.TasksSort = s; _settingsStore.Save(_settings); ShowTasks(); }
         var toolbar = Toolbar(search, Segmented(
         [
             new SegmentItem("Все", _taskTab == "Все", () => Tab("Все"), Count: all.Count),
             new SegmentItem("В работе", _taskTab == "В работе", () => Tab("В работе"), "play", runningCount),
             new SegmentItem("Запланировано", _taskTab == "Запланировано", () => Tab("Запланировано"), "calendar", plannedCount),
             new SegmentItem("Выполнено", _taskTab == "Выполнено", () => Tab("Выполнено"), "circle-check", doneCount)
-        ], "Фильтр задач"));
+        ], "Фильтр задач"), Segmented(
+        [
+            new SegmentItem("", _settings.TasksSort == "status", () => SetTaskSort("status"), Icon: "zap", Tooltip: "По статусу"),
+            new SegmentItem("", _settings.TasksSort == "title", () => SetTaskSort("title"), Icon: "list", Tooltip: "По алфавиту"),
+            new SegmentItem("", _settings.TasksSort == "group", () => SetTaskSort("group"), Icon: "folder", Tooltip: "По группе")
+        ], "Сортировка задач"));
+        toolbar.Margin = new Thickness(0, 0, 0, 8);
+        Grid.SetRow(toolbar, 1);
         root.Children.Add(toolbar);
+
+        var taskGroupWrap = new WrapPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+        var taskGroups = all.Where(t => !string.IsNullOrWhiteSpace(t.Group))
+            .GroupBy(t => t.Group.Trim(), StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase).ToList();
+        if (taskGroups.Count > 0)
+        {
+            taskGroupWrap.Children.Add(MakeFilterPill("Все группы", all.Count, _taskGroupFilter == "__all__", () => { _taskGroupFilter = "__all__"; ShowTasks(); }));
+            var noGrp = all.Count(t => string.IsNullOrWhiteSpace(t.Group));
+            if (noGrp > 0)
+                taskGroupWrap.Children.Add(MakeFilterPill("Без группы", noGrp, _taskGroupFilter == "__none__", () => { _taskGroupFilter = "__none__"; ShowTasks(); }));
+            foreach (var g in taskGroups)
+            {
+                var gKey = g.Key;
+                taskGroupWrap.Children.Add(MakeFilterPill(gKey, g.Count(), string.Equals(_taskGroupFilter, gKey, StringComparison.OrdinalIgnoreCase), () => { _taskGroupFilter = gKey; ShowTasks(); }));
+            }
+        }
+        Grid.SetRow(taskGroupWrap, 2);
+        root.Children.Add(taskGroupWrap);
         root.Children.Add(scroll);
 
         void Render()
@@ -79,8 +114,15 @@ public partial class MainWindow
                     "Выполнено" => t.IsDone,
                     _ => true
                 })
+                .Where(t => _taskGroupFilter switch
+                {
+                    "__all__" => true,
+                    "__none__" => string.IsNullOrWhiteSpace(t.Group),
+                    _ => string.Equals(t.Group?.Trim(), _taskGroupFilter, StringComparison.OrdinalIgnoreCase)
+                })
                 .Where(t => query.Length == 0 ||
                             t.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                            t.Group.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                             t.Description.Contains(query, StringComparison.OrdinalIgnoreCase))
                 .ToList();
 
@@ -102,10 +144,24 @@ public partial class MainWindow
                 list.Children.Add(GroupPanel(rows, 48));
             }
 
-            Section("В работе", tasks.Where(Running).OrderByDescending(t => t.WorkStartedAt));
-            Section("Просрочено", tasks.Where(t => Planned(t) && t.StartAt.Year > 2000 && t.StartAt < DateTime.Now).OrderBy(t => t.StartAt));
-            Section("Запланировано", tasks.Where(t => Planned(t) && !(t.StartAt.Year > 2000 && t.StartAt < DateTime.Now)).OrderBy(t => t.StartAt.Year <= 2000 ? DateTime.MaxValue : t.StartAt));
-            Section("Выполнено", tasks.Where(t => t.IsDone).OrderByDescending(t => t.StartAt));
+            if (_settings.TasksSort == "title")
+            {
+                Section("Все задачи (А–Я)", tasks.OrderBy(t => t.IsDone).ThenBy(t => t.Title, StringComparer.CurrentCultureIgnoreCase));
+            }
+            else if (_settings.TasksSort == "group")
+            {
+                foreach (var grp in tasks.GroupBy(t => string.IsNullOrWhiteSpace(t.Group) ? "Без группы" : t.Group.Trim(), StringComparer.OrdinalIgnoreCase).OrderBy(g => g.Key == "Без группы" ? "яяя" : g.Key, StringComparer.CurrentCultureIgnoreCase))
+                {
+                    Section(grp.Key, grp.OrderBy(t => t.IsDone).ThenBy(t => t.Title, StringComparer.CurrentCultureIgnoreCase));
+                }
+            }
+            else
+            {
+                Section("В работе", tasks.Where(Running).OrderByDescending(t => t.WorkStartedAt));
+                Section("Просрочено", tasks.Where(t => Planned(t) && t.StartAt.Year > 2000 && t.StartAt < DateTime.Now).OrderBy(t => t.StartAt));
+                Section("Запланировано", tasks.Where(t => Planned(t) && !(t.StartAt.Year > 2000 && t.StartAt < DateTime.Now)).OrderBy(t => t.StartAt.Year <= 2000 ? DateTime.MaxValue : t.StartAt));
+                Section("Выполнено", tasks.Where(t => t.IsDone).OrderByDescending(t => t.StartAt));
+            }
         }
 
         Render();
@@ -167,7 +223,8 @@ public partial class MainWindow
                 ? [("Вернуть", () => RestoreTask(task)), ("Изменить", () => EditTask(task)), ("Удалить", () => DeleteTask(task))]
                 : [("Готово", () => CompleteTaskWithRecurrence(task)), ("Изменить", () => EditTask(task)), ("В архив", () => ArchiveTask(task)), ("Удалить", () => DeleteTask(task))]));
 
-        var subtitle = TaskWhen(task) + (string.IsNullOrWhiteSpace(task.Description) ? "" : "  ·  " + task.Description.Replace('\n', ' ').Trim());
+        var grpText = string.IsNullOrWhiteSpace(task.Group) ? "" : $"[{task.Group}]  ·  ";
+        var subtitle = grpText + TaskWhen(task) + (string.IsNullOrWhiteSpace(task.Description) ? "" : "  ·  " + task.Description.Replace('\n', ' ').Trim());
         var row = EntityRow(leading, task.Title, subtitle, meta, actions, () => EditTask(task), selected: running);
         if (task.IsDone) row.Opacity = 0.62;
         return row;

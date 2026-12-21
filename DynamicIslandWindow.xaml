@@ -1,0 +1,141 @@
+<Window x:Class="DevCockpit.DynamicIslandWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="WideS Dynamic Island"
+        Width="380"
+        Height="128"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        ResizeMode="NoResize"
+        Focusable="False">
+    <Grid HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,6,0,0">
+        <Border x:Name="PillBorder"
+                Width="252"
+                Height="36"
+                CornerRadius="18"
+                Background="#E6141418"
+                BorderBrush="#2EFFFFFF"
+                BorderThickness="1"
+                ClipToBounds="True"
+                MouseEnter="Pill_MouseEnter"
+                MouseLeave="Pill_MouseLeave">
+            <Border.Effect>
+                <DropShadowEffect x:Name="PillShadow" Color="#000000" BlurRadius="22" ShadowDepth="4" Opacity="0.65" />
+            </Border.Effect>
+            <Grid>
+                <!-- Компактное состояние (пилюля) -->
+                <Grid x:Name="CompactGrid" Margin="10,0,12,0" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border x:Name="CompactArtBorder" Width="20" Height="20" CornerRadius="6"
+                            Background="#28E11D2E" Margin="0,0,8,0" ClipToBounds="True" VerticalAlignment="Center">
+                        <Grid>
+                            <Image x:Name="CompactArtImage" Stretch="UniformToFill" Visibility="Collapsed" />
+                            <TextBlock x:Name="CompactDotGlyph" Text="●" FontSize="9" Foreground="#E11D2E"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Grid>
+                    </Border>
+
+                    <TextBlock x:Name="CompactText" Grid.Column="1" Text="WideS"
+                               FontSize="12" FontWeight="Medium" Foreground="#F5F5F7"
+                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+
+                    <!-- Простая анимация эквалайзера (3 полоски) -->
+                    <StackPanel x:Name="EqPanel" Grid.Column="2" Orientation="Horizontal"
+                                VerticalAlignment="Center" Margin="8,0,0,0" Visibility="Collapsed">
+                        <Border x:Name="EqBar1" Width="2.5" Height="8" CornerRadius="1.2" Background="#E11D2E" VerticalAlignment="Bottom" Margin="0,0,2,0" />
+                        <Border x:Name="EqBar2" Width="2.5" Height="13" CornerRadius="1.2" Background="#E11D2E" VerticalAlignment="Bottom" Margin="0,0,2,0" />
+                        <Border x:Name="EqBar3" Width="2.5" Height="6" CornerRadius="1.2" Background="#E11D2E" VerticalAlignment="Bottom" />
+                    </StackPanel>
+
+                    <TextBlock x:Name="CompactRightText" Grid.Column="2" Text=""
+                               FontSize="11" FontWeight="SemiBold" Foreground="#B4B4BC"
+                               VerticalAlignment="Center" Margin="8,0,0,0" />
+                </Grid>
+
+                <!-- Раскрытое состояние при наведении -->
+                <Grid x:Name="ExpandedGrid" Margin="14,10,14,10" Visibility="Collapsed" Opacity="0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Верх: обложка + трек + кнопки плеера -->
+                    <Grid Grid.Row="0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Width="42" Height="42" CornerRadius="10" Background="#24FFFFFF" ClipToBounds="True"
+                                VerticalAlignment="Center" Margin="0,0,10,0" Cursor="Hand"
+                                MouseLeftButtonDown="OpenMain_Click">
+                            <Grid>
+                                <Image x:Name="ExpandedArtImage" Stretch="UniformToFill" Visibility="Collapsed" />
+                                <TextBlock x:Name="ExpandedArtFallback" Text="♪" FontSize="18" Foreground="#E11D2E"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                            <TextBlock x:Name="ExpandedTitle" Text="WideS Dynamic Island"
+                                       FontSize="13" FontWeight="SemiBold" Foreground="#F5F5F7"
+                                       TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="ExpandedSubtitle" Text="Откройте YouTube Music или запустите таймер"
+                                       FontSize="11" Foreground="#A8A8B2"
+                                       TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="BtnPrev" Content="⏮" Width="26" Height="26" Margin="0,0,4,0"
+                                    Background="#18FFFFFF" Foreground="#F5F5F7" BorderThickness="0" Cursor="Hand"
+                                    Click="Prev_Click" />
+                            <Button x:Name="BtnPlayPause" Content="▶" Width="30" Height="30" Margin="0,0,4,0"
+                                    Background="#58E11D2E" Foreground="#FFFFFF" BorderThickness="0" Cursor="Hand"
+                                    Click="PlayPause_Click" />
+                            <Button x:Name="BtnNext" Content="⏭" Width="26" Height="26"
+                                    Background="#18FFFFFF" Foreground="#F5F5F7" BorderThickness="0" Cursor="Hand"
+                                    Click="Next_Click" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Низ: быстрые таймеры и открыть WideS -->
+                    <Grid Grid.Row="1" Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock x:Name="TimerStatusText" Text="Таймер:" FontSize="11" Foreground="#A8A8B2"
+                                       VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <Button Content="5м" Height="22" Padding="7,0" Margin="0,0,4,0" FontSize="11"
+                                    Background="#18FFFFFF" Foreground="#F5F5F7" BorderThickness="0" Cursor="Hand"
+                                    Click="Timer5_Click" />
+                            <Button Content="15м" Height="22" Padding="7,0" Margin="0,0,4,0" FontSize="11"
+                                    Background="#18FFFFFF" Foreground="#F5F5F7" BorderThickness="0" Cursor="Hand"
+                                    Click="Timer15_Click" />
+                            <Button Content="25м" Height="22" Padding="7,0" Margin="0,0,4,0" FontSize="11"
+                                    Background="#18FFFFFF" Foreground="#F5F5F7" BorderThickness="0" Cursor="Hand"
+                                    Click="Timer25_Click" />
+                            <Button x:Name="BtnStopTimer" Content="Стоп" Height="22" Padding="7,0" FontSize="11"
+                                    Background="#38E11D2E" Foreground="#FF8C96" BorderThickness="0" Cursor="Hand"
+                                    Visibility="Collapsed" Click="TimerStop_Click" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="WideS" Height="22" Padding="8,0" FontSize="11"
+                                Background="#18FFFFFF" Foreground="#D4D4DC" BorderThickness="0" Cursor="Hand"
+                                Click="OpenMain_Click" />
+                    </Grid>
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

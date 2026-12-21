@@ -59,7 +59,7 @@ public static class EditorWindowHelper
     {
         if (_fitHooked) return;
         _fitHooked = true;
-        static bool Eligible(object sender) => sender is Window w && w is not MainWindow && w is not FloatingDockWindow && w is not RadialMenuWindow && w is not ClipboardHistoryWindow && w is not ScreenshotOverlayWindow && w is not ScreenshotEditorWindow && w is not PinnedImageWindow;
+        static bool Eligible(object sender) => sender is Window w && w is not MainWindow && w is not FloatingDockWindow && w is not RadialMenuWindow && w is not ClipboardHistoryWindow && w is not ScreenshotOverlayWindow && w is not ScreenshotEditorWindow && w is not PinnedImageWindow && w is not DynamicIslandWindow;
         EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler((sender, _) =>
         {
             if (!Eligible(sender)) return;

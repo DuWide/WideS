@@ -30,7 +30,9 @@ public partial class ConnectionEditorWindow : Window
                 IsFavorite = source.IsFavorite,
                 LastConnectedAt = source.LastConnectedAt,
                 ConnectCount = source.ConnectCount,
-                Hotkey = source.Hotkey
+                Hotkey = source.Hotkey,
+                ShowInDock = source.ShowInDock,
+                Group = source.Group
             };
         LoadData();
     }
@@ -39,20 +41,8 @@ public partial class ConnectionEditorWindow : Window
     {
         TypeBox.ItemsSource = new[] { "AnyDesk", "RDP", "Другое" };
         TypeBox.SelectedItem = string.IsNullOrWhiteSpace(Connection.Type) ? "AnyDesk" : Connection.Type;
-        WorkspaceBox.Items.Add("(без привязки)");
-        foreach (var item in _projects) WorkspaceBox.Items.Add(item);
-        WorkspaceBox.SelectedIndex = 0;
-        if (Connection.WorkspaceId is not null)
-        {
-            for (var i = 1; i < WorkspaceBox.Items.Count; i++)
-            {
-                if (WorkspaceBox.Items[i] is ProjectProfile project && project.Id == Connection.WorkspaceId)
-                {
-                    WorkspaceBox.SelectedIndex = i;
-                    break;
-                }
-            }
-        }
+        GroupBox.Text = Connection.Group ?? "";
+        ShowInDockCheckBox.IsChecked = Connection.ShowInDock;
         NameBox.Text = Connection.Name;
         AddressBox.Text = Connection.Address;
         LoginBox.Text = Connection.Login;
@@ -74,7 +64,9 @@ public partial class ConnectionEditorWindow : Window
         Connection.Login = LoginBox.Text.Trim();
         Connection.EncryptedPassword = SecretService.Protect(PasswordBox.Text);
         Connection.Comment = CommentBox.Text.Trim();
-        Connection.WorkspaceId = WorkspaceBox.SelectedItem is ProjectProfile project ? project.Id : null;
+        Connection.Group = GroupBox.Text.Trim();
+        Connection.ShowInDock = ShowInDockCheckBox.IsChecked == true;
+        Connection.WorkspaceId = null;
         Saved = true;
         Close();
     }

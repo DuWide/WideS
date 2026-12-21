@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -37,6 +37,7 @@ public partial class MainWindow : Window
     private readonly JsonFileStore<TasksStoreData> _tasksStore = new(AppPaths.TasksJson);
     private readonly JsonFileStore<ActivityStoreData> _activityStore = new(AppPaths.ActivityJson);
     private readonly JsonFileStore<ProjectTemplatesStoreData> _templatesStore = new(AppPaths.ProjectTemplatesJson);
+    private readonly JsonFileStore<MediaShelfStoreData> _mediaShelfStore = new(AppPaths.MediaShelfJson);
 
     private ProjectStoreData _projects = new();
     private NotesStoreData _notes = new();
@@ -45,15 +46,17 @@ public partial class MainWindow : Window
     private TasksStoreData _tasks = new();
     private ActivityStoreData _activity = new();
     private ProjectTemplatesStoreData _templates = new();
+    private MediaShelfStoreData _mediaShelf = new();
+    private DynamicIslandWindow? _dynamicIsland;
     private ProjectProfile? _selectedProject;
     private ProjectProfile? _focusProject;
     private DateTime? _focusStartedAt;
     private readonly Dictionary<string, ViewDisplayMode> _viewModes = new();
-    private string _viewScope = "projects";
+    private string _viewScope = "hub";
     private string _projectDetailTab = "notes";
     private readonly Dictionary<string, WpfButton> _sideNavButtons = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (Border Badge, TextBlock Text)> _navBadges = new(StringComparer.OrdinalIgnoreCase);
-    private string? _activeSideNavKey = "projects";
+    private string? _activeSideNavKey = "hub";
     private string _connectionTypeFilter = "Все";
     private readonly Stack<string> _backStack = new();
     private readonly Stack<string> _forwardStack = new();
@@ -122,8 +125,9 @@ public partial class MainWindow : Window
         SizeChanged += (_, _) => UpdateResponsiveSidebar();
         ContentChromeGrid.SizeChanged += (_, _) => UpdateMessengerHeaderDensity();
         TaskNotificationService.NotificationActivated += OnTaskNotificationActivated;
-        ShowProjects();
+        ShowHub();
         InitializeNowPlaying();
+        ApplyDynamicIslandSetting();
         InitializeTelegramPolling();
         AddLog("OK", "WideS запущен.");
     }
@@ -165,13 +169,21 @@ public partial class MainWindow : Window
             return;
         }
 
-        // Окно в трее или свёрнуто: мини-плеер не виден — не опрашиваем систему и не перерисовываем.
-        if (!IsVisible || WindowState == WindowState.Minimized)
+        var islandActive = _dynamicIsland is { IsVisible: true };
+        // Окно в трее или свёрнуто и Dynamic Island выключен — не опрашиваем систему.
+        if ((!IsVisible || WindowState == WindowState.Minimized) && !islandActive)
         {
             return;
         }
 
         var snap = await _mediaService.GetSnapshotAsync();
+        _dynamicIsland?.UpdateMedia(snap);
+        ApplyMediaToHubCard(snap);
+        if (!IsVisible || WindowState == WindowState.Minimized)
+        {
+            return;
+        }
+
         if (!snap.HasSession)
         {
             NowPlayingPanel.Visibility = Visibility.Collapsed;
@@ -257,7 +269,29 @@ public partial class MainWindow : Window
     private void RefreshDockConnections()
     {
         if (_dockWindow is null) return;
-        _dockWindow.SetConnections(RankedConnections(), QuickConnections(5), Connect, ShowConnectionPassword);
+        var dockList = DockConnections();
+        _dockWindow.SetConnections(dockList, dockList.Take(5).ToList(), Connect, ShowConnectionPassword);
+    }
+
+    private void ApplyDynamicIslandSetting()
+    {
+        if (_settings.DynamicIslandEnabled)
+        {
+            if (_dynamicIsland is null)
+            {
+                _dynamicIsland = new DynamicIslandWindow(
+                    () => _ = _mediaService.PreviousAsync(),
+                    () => _ = ToggleHubMediaAsync(),
+                    () => _ = _mediaService.NextAsync(),
+                    ShowFromTray);
+                _dynamicIsland.ApplyAccent(ThemeService.GlowPrimaryColor(_settings.AccentTheme));
+            }
+            _dynamicIsland.ShowIsland();
+        }
+        else
+        {
+            _dynamicIsland?.HideIsland();
+        }
     }
 
     private void ShowConnectionPassword(ConnectionItem item)
@@ -395,9 +429,26 @@ public partial class MainWindow : Window
         _tasks = _tasksStore.Load();
         _activity = _activityStore.Load();
         _templates = _templatesStore.Load();
+        _mediaShelf = _mediaShelfStore.Load();
         EnsureProjectTemplateDefaults();
         MigrateCreatedAtDefaults();
+        RunProjectsV3Migration();
         _selectedProject = _projects.Projects.FirstOrDefault();
+    }
+
+    private void RunProjectsV3Migration()
+    {
+        var report = ProjectMigrationService.MigrateIfNeeded(
+            AppPaths.DataDirectory, _projects, _notes, _tasks, _connections, _activity, _settings);
+        if (!report.Changed) return;
+        _notesStore.Save(_notes);
+        _tasksStore.Save(_tasks);
+        _connectionsStore.Save(_connections);
+        _settingsStore.Save(_settings);
+        if (report.NotesMigrated + report.TasksMigrated + report.ConnectionsMigrated > 0)
+        {
+            AddLog("OK", $"Миграция 3.0: перенесено из проектов — заметок {report.NotesMigrated}, задач {report.TasksMigrated}, подключений {report.ConnectionsMigrated}.");
+        }
     }
 
     private Style RequireStyle(string key)
@@ -441,6 +492,9 @@ public partial class MainWindow : Window
 
     private static string NavIconKey(string key) => key switch
     {
+        "hub" => "home",
+        "inbox" => "plus",
+        "media" => "manga",
         "projects" => "nav-projects",
         "tasks" => "nav-tasks",
         "notes" => "nav-notes",
@@ -522,7 +576,7 @@ public partial class MainWindow : Window
         var key = viewKey ?? _currentViewKey ?? "projects";
         string? sideKey = key switch
         {
-            "projects" or "notes" or "connections" or "tasks" or "messengers" or "music" or "tiktok" or "manga" or "settings" => key,
+            "hub" or "inbox" or "media" or "notes" or "connections" or "tasks" or "messengers" or "music" or "tiktok" or "manga" or "settings" => key,
             _ => key.StartsWith("project:", StringComparison.OrdinalIgnoreCase) ? "projects" : null
         };
         if (sideKey is not null)
@@ -643,6 +697,8 @@ public partial class MainWindow : Window
         SaveWindowPlacement();
         FlushPendingSaves();
         _dockWindow?.Close();
+        _dynamicIsland?.Close();
+        _dynamicIsland = null;
         DisposeDock231();
         _trayIcon?.Dispose();
         DisposeWebApps();
@@ -899,7 +955,7 @@ public partial class MainWindow : Window
     private void ActivateView(string key, bool historyNavigation = false)
     {
         // 2.3.0: выключенный в настройках раздел не открывается (история, Jump List, Ctrl+цифра).
-        if (!SectionEnabled(key)) key = "projects";
+        if (!SectionEnabled(key)) key = "hub";
         _isHistoryNavigation = historyNavigation;
         try
         {
@@ -916,9 +972,12 @@ public partial class MainWindow : Window
 
             switch (key)
             {
+                case "hub": ShowHub(); break;
+                case "inbox": ShowInbox(); break;
+                case "media": ShowMediaShelf(); break;
                 case "notes": ShowNotes(); break;
                 case "connections": ShowConnections(); break;
-                case "projects": ShowProjects(); break;
+                case "projects": ShowHub(); break;
                 case "tasks": ShowTasks(); break;
                 case "messengers": ShowMessengers(); break;
                 case "music": ShowMusic(); break;
@@ -926,7 +985,7 @@ public partial class MainWindow : Window
                 case "manga": ShowManga(); break;
                 case "history": ShowHistory(); break;
                 case "settings": ShowSettings(); break;
-                default: ShowProjects(); break;
+                default: ShowHub(); break;
             }
         }
         finally
@@ -945,9 +1004,12 @@ public partial class MainWindow : Window
 
         return key switch
         {
+            "hub" => "Личный Хаб",
+            "inbox" => "Инбокс",
+            "media" => "Медиа и хотелки",
             "notes" => "Заметки",
             "connections" => "Подключения",
-            "projects" => "Проекты",
+            "projects" => "Личный Хаб",
             "tasks" => "Задачи",
             "history" => "История",
             "manga" => "Манга",

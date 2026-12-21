@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Media;
 using WpfApplication = System.Windows.Application;
 using WpfColor = System.Windows.Media.Color;
@@ -40,31 +40,54 @@ public static class ThemeService
 
     public static IReadOnlyList<ThemePreset> Presets { get; } =
     [
-        new("Dark", "Тёмная тема", Palette(
-            appBg: "#141414", sidebar: "#181818", panel: "#1B1B1B", card: "#202020", cardHover: "#262626",
-            input: "#181818", elevated: "#292929", accent: "#587662", accentHover: "#668A71", accentPressed: "#476050",
-            accentSoft: "#202923", accentBorder: "#3A5040", text: "#F1F1F1", muted: "#B2B2B2", subtle: "#7F7F7F", icon: "#E6E6E6",
-            border: "#353535", borderSubtle: "#272727", success: "#6F9878", warning: "#C49A61", danger: "#C76E6E",
-            info: "#A5AAA6", purple: "#9B91AE", log: "#101010", scroll: "#454545", scrollHover: "#626262")),
-        new("Raycast", "Raycast", Palette(
-            appBg: "#121212", sidebar: "#E0141414", panel: "#CC1A1A1A", card: "#B81F1F1F", cardHover: "#CC262626",
+        new("Raycast", "Живое стекло — рубин", Palette(
+            appBg: "#111114", sidebar: "#E0141417", panel: "#CC1A1A1E", card: "#B81F1F24", cardHover: "#CC27272D",
             input: "#1FFFFFFF", elevated: "#28FFFFFF", accent: "#E11D2E", accentHover: "#F23444", accentPressed: "#B81624",
-            accentSoft: "#38E11D2E", accentBorder: "#55E11D2E", text: "#F5F5F5", muted: "#B0B0B0", subtle: "#8A8A8A", icon: "#ECECEC",
+            accentSoft: "#38E11D2E", accentBorder: "#55E11D2E", text: "#F5F5F7", muted: "#B4B4BC", subtle: "#8A8A94", icon: "#ECECF0",
             border: "#00000000", borderSubtle: "#00000000", success: "#3D9B5F", warning: "#C48A3A", danger: "#E11D2E",
-            info: "#8A8A8A", purple: "#9B7AB8", log: "#FF101010", scroll: "#55404040", scrollHover: "#70606060")),
-        new("Light", "Светлая тема", Palette(
-            appBg: "#F5F5F4", sidebar: "#EEEEEC", panel: "#FAFAF9", card: "#FFFFFF", cardHover: "#F0F2F0",
-            input: "#FFFFFF", elevated: "#E9ECE9", accent: "#587662", accentHover: "#496653", accentPressed: "#3D5546",
-            accentSoft: "#E7EEE9", accentBorder: "#B5C8B9", text: "#202020", muted: "#666A67", subtle: "#8C908D", icon: "#353735",
-            border: "#D5D7D5", borderSubtle: "#E6E7E5", success: "#507A5A", warning: "#A66F2C", danger: "#B65353",
-            info: "#6D746F", purple: "#756B88", log: "#EFEFEE", scroll: "#B8BBB8", scrollHover: "#939793"))
+            info: "#8A8A94", purple: "#9B7AB8", log: "#FF101012", scroll: "#55404048", scrollHover: "#70606068")),
+        new("Graphite", "Рабочий графит", Palette(
+            appBg: "#131518", sidebar: "#171A1E", panel: "#1B1F24", card: "#20252B", cardHover: "#262C33",
+            input: "#1A1E23", elevated: "#2B323B", accent: "#5A8DEE", accentHover: "#6E9DF5", accentPressed: "#4473CF",
+            accentSoft: "#285A8DEE", accentBorder: "#555A8DEE", text: "#F2F4F8", muted: "#A6B0BD", subtle: "#7B8694", icon: "#E4E8EE",
+            border: "#2E3640", borderSubtle: "#252B33", success: "#42A56B", warning: "#D49B45", danger: "#E05D68",
+            info: "#7C98B6", purple: "#9C84C9", log: "#FF101215", scroll: "#50404A56", scrollHover: "#70556270")),
+        new("WarmNeon", "Тёплый неон / ночной", Palette(
+            appBg: "#100D18", sidebar: "#E0151120", panel: "#CC1B1628", card: "#B8221B32", cardHover: "#CC2B223E",
+            input: "#20FFFFFF", elevated: "#2AFFFFFF", accent: "#FF6B4A", accentHover: "#FF8266", accentPressed: "#D94F30",
+            accentSoft: "#38FF6B4A", accentBorder: "#66FF6B4A", text: "#FAF6FF", muted: "#C2B6D4", subtle: "#9183A6", icon: "#F2ECFA",
+            border: "#00000000", borderSubtle: "#00000000", success: "#3EC982", warning: "#F5A623", danger: "#FF5C77",
+            info: "#9C8CE0", purple: "#C07BFF", log: "#FF0E0B14", scroll: "#554B3E60", scrollHover: "#70685685"))
     ];
 
-    /// <summary>С версии 2.0 используется только тема Raycast (тёмная, стекло, красное свечение).</summary>
-    public static string NormalizePresetId(string? value) => "Raycast";
+    /// <summary>3.0: три темы настроения — Живое стекло (рубин), Рабочий графит и Тёплый неон.</summary>
+    public static string NormalizePresetId(string? value)
+    {
+        if (string.Equals(value, "Graphite", StringComparison.OrdinalIgnoreCase)) return "Graphite";
+        if (string.Equals(value, "WarmNeon", StringComparison.OrdinalIgnoreCase)) return "WarmNeon";
+        return "Raycast";
+    }
 
-    public static bool UsesAmbientGlow(string? value) =>
-        string.Equals(NormalizePresetId(value), "Raycast", StringComparison.OrdinalIgnoreCase);
+    public static bool UsesAmbientGlow(string? value)
+    {
+        var id = NormalizePresetId(value);
+        return string.Equals(id, "Raycast", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(id, "WarmNeon", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static WpfColor GlowPrimaryColor(string? value) => NormalizePresetId(value) switch
+    {
+        "WarmNeon" => WpfColor.FromRgb(0xFF, 0x6B, 0x4A),
+        "Graphite" => WpfColor.FromRgb(0x5A, 0x8D, 0xEE),
+        _ => WpfColor.FromRgb(0xE1, 0x1D, 0x2E)
+    };
+
+    public static WpfColor GlowSecondaryColor(string? value) => NormalizePresetId(value) switch
+    {
+        "WarmNeon" => WpfColor.FromRgb(0xB8, 0x45, 0xFF),
+        "Graphite" => WpfColor.FromRgb(0x3B, 0x52, 0x70),
+        _ => WpfColor.FromRgb(0xB8, 0x16, 0x24)
+    };
 
     public static ThemePreset GetPreset(string? value) =>
         Presets.First(p => p.Id == NormalizePresetId(value));

@@ -200,7 +200,7 @@ public partial class MainWindow
             {
                 void ApplyAppearance(string what)
                 {
-                    _settings.AccentTheme = "Raycast";
+                    _settings.AccentTheme = ThemeService.NormalizePresetId(_settings.AccentTheme);
                     _settingsStore.Save(_settings);
                     PerformanceProfile.Apply(_settings.PerformanceMode);
                     _dockWindow?.ApplyPerformanceProfile();
@@ -213,7 +213,11 @@ public partial class MainWindow
                 var modeHint = WorkModeService.DescribeEffects(_settings.WorkMode);
                 var perfValue = PerformanceProfile.Normalize(_settings.PerformanceMode);
                 yield return SettingsGroup(null,
-                    SettingRow("Тема", "Raycast: тёмное стекло и красный акцент #E11D2E", Chip("Raycast", "AccentBrush", "AccentSoftBgBrush")),
+                    SettingRow("Тема оформления («Живое стекло»)", "Рабочий строгий графит, рубиновое стекло или тёплый ночной неон",
+                        SettingCombo(ThemeService.Presets.Select(p => (p.DisplayName, p.Id)), ThemeService.NormalizePresetId(_settings.AccentTheme),
+                            v => { _settings.AccentTheme = v; ApplyAppearance("тема оформления"); ShowSettings(); })),
+                    SettingRow("Dynamic Island сверху экрана", "Стеклянная пилюля поверх окон: мини-плеер YouTube Music, быстрый таймер и уведомления буфера обмена",
+                        SettingSwitch(_settings.DynamicIslandEnabled, v => { _settings.DynamicIslandEnabled = v; SaveSettingsQuietly("Dynamic Island"); ApplyDynamicIslandSetting(); }, "Dynamic Island")),
                     SettingRow("Компактная боковая панель", "Только иконки; подписи — во всплывающих подсказках",
                         SettingSwitch(_settings.CompactSidebar, v => { _settings.CompactSidebar = v; ApplyAppearance("боковая панель"); }, "Компактная боковая панель")));
                 yield return SettingsGroup("Работа",
@@ -232,6 +236,7 @@ public partial class MainWindow
                     SettingRow(title, hint, SettingSwitch(SectionEnabled(key), v => SetSectionEnabled(key, v), title));
 
                 yield return SettingsGroup("Показывать разделы",
+                    SectionRow("media", "Медиа и хотелки", "Личная визуальная полка игр, фильмов, манги и гаджетов"),
                     SectionRow("whatsapp", "WhatsApp", "Вкладка в «Мессенджерах» и иконка в Dock. Выключенный не загружается, его счётчик и уведомления пропадают"),
                     SectionRow("telegram", "Telegram", "Вкладка в «Мессенджерах» и иконка в Dock. Выключены оба — раздел «Мессенджеры» скрыт"),
                     SectionRow("music", "Музыка", "YouTube Music. Мини-плеер для музыки из других программ остаётся"),

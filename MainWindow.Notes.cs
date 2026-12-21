@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
@@ -20,12 +20,21 @@ public partial class MainWindow
     private Guid? _selectedNoteId;
     private string _notesFilter = "all";
     private string _notesSort = "recent";
+    private string _notesGroupFilter = "__all__";
+
+    private static string EffectiveNoteGroup(NoteItem note)
+    {
+        if (!string.IsNullOrWhiteSpace(note.Group)) return note.Group.Trim();
+        if (!string.IsNullOrWhiteSpace(note.Category) && !note.Category.Equals("Общее", StringComparison.OrdinalIgnoreCase))
+            return note.Category.Trim();
+        return "";
+    }
 
     private void ShowNotes()
     {
         EnterView("notes");
         _viewScope = "notes";
-        BuildNotesPage("Заметки", n => n.WorkspaceId is null, null);
+        BuildNotesPage("Заметки", _ => true, null);
     }
 
     private void ViewNote(NoteItem note)
@@ -75,16 +84,18 @@ public partial class MainWindow
         var previewColumn = new ColumnDefinition { Width = new GridLength(1.15, GridUnitType.Star) };
         root.ColumnDefinitions.Add(previewColumn);
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
         var list = new StackPanel { Margin = new Thickness(0, 0, 8, 8) };
         var listScroll = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 0, -8, 0) };
-        Grid.SetRow(listScroll, 1);
+        Grid.SetRow(listScroll, 3);
         root.Children.Add(listScroll);
 
         var previewHost = new ContentControl { Focusable = false };
         Grid.SetColumn(previewHost, 2);
-        Grid.SetRowSpan(previewHost, 2);
+        Grid.SetRowSpan(previewHost, 4);
         root.Children.Add(previewHost);
         root.SizeChanged += (_, _) =>
         {
@@ -101,13 +112,24 @@ public partial class MainWindow
             var query = UiHelpers.EffectiveText(search);
             IEnumerable<NoteItem> notes = all
                 .Where(n => _notesFilter != "important" || n.IsImportant)
+                .Where(n => _notesGroupFilter switch
+                {
+                    "__all__" => true,
+                    "__none__" => string.IsNullOrWhiteSpace(EffectiveNoteGroup(n)),
+                    _ => string.Equals(EffectiveNoteGroup(n), _notesGroupFilter, StringComparison.OrdinalIgnoreCase)
+                })
                 .Where(n => string.IsNullOrWhiteSpace(query) ||
                             n.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
                             n.Tags.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
+                            n.Group.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
                             n.Category.Contains(query, StringComparison.CurrentCultureIgnoreCase));
-            notes = _notesSort == "name"
-                ? notes.OrderBy(n => n.Title, StringComparer.CurrentCultureIgnoreCase)
-                : notes.OrderByDescending(n => n.UpdatedAt);
+            notes = _notesSort switch
+            {
+                "name" => notes.OrderBy(n => n.Title, StringComparer.CurrentCultureIgnoreCase),
+                "group" => notes.OrderBy(n => string.IsNullOrWhiteSpace(EffectiveNoteGroup(n)) ? "яяя" : EffectiveNoteGroup(n), StringComparer.CurrentCultureIgnoreCase)
+                                .ThenByDescending(n => n.UpdatedAt),
+                _ => notes.OrderByDescending(n => n.UpdatedAt)
+            };
             var items = notes.ToList();
             if (items.Count == 0)
             {
@@ -165,10 +187,35 @@ public partial class MainWindow
             ], "Фильтр заметок"),
             Segmented([
                 new SegmentItem("", _notesSort == "recent", () => { _notesSort = "recent"; RefreshNotesPage(project); }, Icon: "clock", Tooltip: "Сначала недавно изменённые"),
-                new SegmentItem("", _notesSort == "name", () => { _notesSort = "name"; RefreshNotesPage(project); }, Icon: "list", Tooltip: "По алфавиту")
+                new SegmentItem("", _notesSort == "name", () => { _notesSort = "name"; RefreshNotesPage(project); }, Icon: "list", Tooltip: "По алфавиту"),
+                new SegmentItem("", _notesSort == "group", () => { _notesSort = "group"; RefreshNotesPage(project); }, Icon: "folder", Tooltip: "По группе")
             ], "Сортировка"));
-        toolbar.Margin = new Thickness(0, 0, 0, 12);
+        toolbar.Margin = new Thickness(0, 0, 0, 8);
+        var quickCapture = BuildInstantCaptureBar(defaultTask: false, onAdded: () => RefreshNotesPage(project));
+        quickCapture.Margin = new Thickness(0, 0, 0, 8);
+        Grid.SetRow(quickCapture, 0);
+        root.Children.Add(quickCapture);
+        Grid.SetRow(toolbar, 1);
         root.Children.Add(toolbar);
+
+        var groupWrap = new WrapPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+        var noteGroups = all.Select(EffectiveNoteGroup).Where(g => !string.IsNullOrWhiteSpace(g))
+            .GroupBy(g => g, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase).ToList();
+        if (noteGroups.Count > 0)
+        {
+            groupWrap.Children.Add(MakeFilterPill("Все группы", all.Count, _notesGroupFilter == "__all__", () => { _notesGroupFilter = "__all__"; RefreshNotesPage(project); }));
+            var noGroupCount = all.Count(n => string.IsNullOrWhiteSpace(EffectiveNoteGroup(n)));
+            if (noGroupCount > 0)
+                groupWrap.Children.Add(MakeFilterPill("Без группы", noGroupCount, _notesGroupFilter == "__none__", () => { _notesGroupFilter = "__none__"; RefreshNotesPage(project); }));
+            foreach (var g in noteGroups)
+            {
+                var gKey = g.Key;
+                groupWrap.Children.Add(MakeFilterPill(gKey, g.Count(), string.Equals(_notesGroupFilter, gKey, StringComparison.OrdinalIgnoreCase), () => { _notesGroupFilter = gKey; RefreshNotesPage(project); }));
+            }
+        }
+        Grid.SetRow(groupWrap, 2);
+        root.Children.Add(groupWrap);
         Render();
         ContentHost.Content = root;
     }
@@ -191,7 +238,7 @@ public partial class MainWindow
             [
                 IconButton("open", () => ViewNote(note), "Открыть в окне", 28),
                 IconButton("edit", () => edit(note), "Изменить", 28),
-                RowOverflowButton(("Копировать текст", () => Copy(note.Text, $"Текст скопирован: {note.Title}")), ("Удалить", () => DeleteNote(note)))
+                RowOverflowButton(("В задачу", () => ConvertNoteToTask(note)), ("Копировать текст", () => Copy(note.Text, $"Текст скопирован: {note.Title}")), ("Удалить", () => DeleteNote(note)))
             ],
             () => select(note),
             () => ViewNote(note),

@@ -40,6 +40,18 @@ public partial class MainWindow
         .ToList();
 
     /// <summary>Сначала избранные; если их нет — самые частые (до limit штук).</summary>
+    /// <summary>3.0: только подключения с галочкой «Показывать в Dock».</summary>
+    private List<ConnectionItem> DockConnections() =>
+        RankedConnections().Where(c => c.ShowInDock).ToList();
+
+    private void ToggleShowInDock(ConnectionItem item)
+    {
+        item.ShowInDock = !item.ShowInDock;
+        _connectionsStore.Save(_connections);
+        AddLog("OK", item.ShowInDock ? $"В Dock: {item.Name}" : $"Убрано из Dock: {item.Name}");
+        RefreshQuickAccess(registerHotkeys: false);
+    }
+
     private List<ConnectionItem> QuickConnections(int limit)
     {
         var favorites = _connections.Connections.Where(c => c.IsFavorite)
@@ -233,6 +245,15 @@ public partial class MainWindow
         var search = new Forms.ToolStripMenuItem("Найти сервер…") { ShortcutKeyDisplayString = AppHotkeys.Get("global.search") };
         search.Click += (_, _) => Dispatcher.BeginInvoke(() => { ShowFromTray(); ShowGlobalSearch(); });
         menu.Items.Add(search);
+
+        var islandToggle = new Forms.ToolStripMenuItem("Dynamic Island") { Checked = _settings.DynamicIslandEnabled };
+        islandToggle.Click += (_, _) => Dispatcher.BeginInvoke(() =>
+        {
+            _settings.DynamicIslandEnabled = !_settings.DynamicIslandEnabled;
+            SaveSettingsQuietly("Dynamic Island");
+            ApplyDynamicIslandSetting();
+        });
+        menu.Items.Add(islandToggle);
         menu.Items.Add(new Forms.ToolStripSeparator());
 
         var exit = new Forms.ToolStripMenuItem("Выход");

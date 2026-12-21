@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
@@ -18,6 +18,7 @@ namespace DevCockpit;
 public partial class MainWindow
 {
     private Guid? _selectedConnectionId;
+    private string _connectionGroupFilter = "__all__";
 
     /// <summary>
     /// Подключения 2.1 — «список + карточка»:
@@ -29,7 +30,7 @@ public partial class MainWindow
     {
         EnterView("connections");
         _viewScope = "connections";
-        var all = _connections.Connections.Where(c => c.WorkspaceId is null || c.IsFavorite).ToList();
+        var all = _connections.Connections.ToList();
         SetTitle("Подключения", ConnectionsSubtitle(all));
         SetHeaderActions(PrimaryAction("Новое подключение", "plus", AddConnection, "Добавить сервер RDP или AnyDesk"));
         UseFixedContentLayout();
@@ -39,6 +40,7 @@ public partial class MainWindow
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
         var inspectorColumn = new ColumnDefinition { Width = new GridLength(340) };
         root.ColumnDefinitions.Add(inspectorColumn);
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
@@ -50,7 +52,7 @@ public partial class MainWindow
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Margin = new Thickness(0, 0, -8, 0)
         };
-        Grid.SetRow(listScroll, 1);
+        Grid.SetRow(listScroll, 2);
         root.Children.Add(listScroll);
 
         var inspectorHost = new ContentControl { Focusable = false };
@@ -61,7 +63,7 @@ public partial class MainWindow
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
         };
         Grid.SetColumn(inspectorScroll, 2);
-        Grid.SetRowSpan(inspectorScroll, 2);
+        Grid.SetRowSpan(inspectorScroll, 3);
         root.Children.Add(inspectorScroll);
 
         // Узкое окно: карточка прячется, список занимает всю ширину (щелчок по строке тогда открывает «Изменить» через меню).
@@ -89,6 +91,7 @@ public partial class MainWindow
             var query = UiHelpers.EffectiveText(search);
             var items = SortConnections(all
                          .Where(c => _connectionTypeFilter == "Все" || c.Type.Equals(_connectionTypeFilter, StringComparison.OrdinalIgnoreCase))
+                         .Where(MatchesConnectionGroup)
                          .Where(c => MatchesConnection(c, query)))
                          .ToList();
             if (items.Count == 0)
@@ -166,10 +169,16 @@ public partial class MainWindow
             Segmented([
                 SortItem("frequent", "Частые", "zap", "Сортировка: сначала частые"),
                 SortItem("recent", "Недавние", "clock", "Сортировка: сначала недавние"),
-                SortItem("name", "А–Я", "list", "Сортировка: по имени")
+                SortItem("name", "А–Я", "list", "Сортировка: по имени"),
+                SortItem("group", "Группа", "folder", "Сортировка: по группе"),
+                SortItem("dock", "В Dock", "dock", "Сортировка: сначала показанные в Dock")
             ], "Сортировка"));
-        toolbar.Margin = new Thickness(0, 0, 0, 12);
+        toolbar.Margin = new Thickness(0, 0, 0, 8);
         root.Children.Add(toolbar);
+
+        var groupPills = BuildConnectionGroupPills(all);
+        Grid.SetRow(groupPills, 1);
+        root.Children.Add(groupPills);
 
         Render();
         ContentHost.Content = root;
@@ -206,15 +215,58 @@ public partial class MainWindow
     private static string ConnectionIcon(ConnectionItem item) =>
         item.Type.Equals("RDP", StringComparison.OrdinalIgnoreCase) ? "server" : "nav-connections";
 
+    private bool MatchesConnectionGroup(ConnectionItem c) => _connectionGroupFilter switch
+    {
+        "__all__" => true,
+        "__dock__" => c.ShowInDock,
+        "__fav__" => c.IsFavorite,
+        "__none__" => string.IsNullOrWhiteSpace(c.Group),
+        _ => string.Equals(c.Group?.Trim(), _connectionGroupFilter, StringComparison.OrdinalIgnoreCase)
+    };
+
+    private WrapPanel BuildConnectionGroupPills(List<ConnectionItem> all)
+    {
+        var wrap = new WrapPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+        wrap.Children.Add(MakeFilterPill("Все", all.Count, _connectionGroupFilter == "__all__", () => { _connectionGroupFilter = "__all__"; ShowConnections(); }));
+        wrap.Children.Add(MakeFilterPill("В Dock", all.Count(c => c.ShowInDock), _connectionGroupFilter == "__dock__", () => { _connectionGroupFilter = "__dock__"; ShowConnections(); }));
+        var favCount = all.Count(c => c.IsFavorite);
+        if (favCount > 0)
+            wrap.Children.Add(MakeFilterPill("Избранные", favCount, _connectionGroupFilter == "__fav__", () => { _connectionGroupFilter = "__fav__"; ShowConnections(); }));
+        var groups = all.Where(c => !string.IsNullOrWhiteSpace(c.Group))
+            .GroupBy(c => c.Group.Trim(), StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(g => g.Count())
+            .ThenBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+        if (groups.Count > 0)
+        {
+            var noneCount = all.Count(c => string.IsNullOrWhiteSpace(c.Group));
+            if (noneCount > 0)
+                wrap.Children.Add(MakeFilterPill("Без группы", noneCount, _connectionGroupFilter == "__none__", () => { _connectionGroupFilter = "__none__"; ShowConnections(); }));
+            foreach (var g in groups)
+            {
+                var key = g.Key;
+                wrap.Children.Add(MakeFilterPill(key, g.Count(), string.Equals(_connectionGroupFilter, key, StringComparison.OrdinalIgnoreCase), () => { _connectionGroupFilter = key; ShowConnections(); }));
+            }
+        }
+        return wrap;
+    }
+
     private static bool MatchesConnection(ConnectionItem c, string? query) =>
         string.IsNullOrWhiteSpace(query) ||
         c.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
         c.Address.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+        c.Group.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+        c.Tags.Contains(query, StringComparison.OrdinalIgnoreCase) ||
         c.Comment.Contains(query, StringComparison.OrdinalIgnoreCase);
 
     private IEnumerable<ConnectionItem> SortConnections(IEnumerable<ConnectionItem> items) => _settings.ConnectionsSort switch
     {
         "name" => items.OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase),
+        "group" => items.OrderBy(c => string.IsNullOrWhiteSpace(c.Group) ? "яяя" : c.Group, StringComparer.CurrentCultureIgnoreCase)
+                        .ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase),
+        "dock" => items.OrderByDescending(c => c.ShowInDock)
+                       .ThenByDescending(c => c.ConnectCount)
+                       .ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase),
         "recent" => items.OrderByDescending(c => c.LastConnectedAt ?? DateTime.MinValue)
                          .ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase),
         _ => items.OrderByDescending(c => c.ConnectCount)
@@ -317,9 +369,21 @@ public partial class MainWindow
         meta.Children.Add(when);
 
         var connect = IconButton("connect", () => Connect(item), $"Подключиться к {item.Name}", 28);
-        var subtitle = string.IsNullOrWhiteSpace(item.Comment) ? item.Address : $"{item.Address}  ·  {item.Comment}";
+        var dockToggle = new WpfButton
+        {
+            Content = item.ShowInDock ? "Dock ✓" : "Dock",
+            Height = 24,
+            Padding = new Thickness(7, 0, 7, 0),
+            FontSize = 10.5,
+            Cursor = System.Windows.Input.Cursors.Hand,
+            Style = RequireStyle(item.ShowInDock ? "PrimaryButton" : "GhostButton"),
+            ToolTip = item.ShowInDock ? "Показывается в Dock (нажмите, чтобы убрать)" : "Не в Dock (нажмите, чтобы показывать в Dock)"
+        };
+        dockToggle.Click += (_, e) => { e.Handled = true; ToggleShowInDock(item); render(); };
+        var groupPrefix = string.IsNullOrWhiteSpace(item.Group) ? "" : $"[{item.Group}]  ";
+        var subtitle = groupPrefix + (string.IsNullOrWhiteSpace(item.Comment) ? item.Address : $"{item.Address}  ·  {item.Comment}");
         var row = EntityRow(tile, item.Name, subtitle, meta,
-            [connect, FavoriteStarButton(item, render), RowOverflowButton(ConnectionMenuItems(item, render))],
+            [dockToggle, connect, FavoriteStarButton(item, render), RowOverflowButton(ConnectionMenuItems(item, render))],
             select ?? (() => EditConnection(item)),
             () => Connect(item),
             selected);
@@ -390,6 +454,21 @@ public partial class MainWindow
 
         // Поля: подпись слева, значение и «копировать» справа.
         var fields = new StackPanel { Margin = new Thickness(0, 20, 0, 0) };
+        var dockCheck = new System.Windows.Controls.CheckBox
+        {
+            Content = "Показывать в Dock",
+            IsChecked = item.ShowInDock,
+            FontSize = 12.5,
+            Margin = new Thickness(0, 0, 0, 10),
+            ToolTip = "Выводить это подключение в радиальном и плавающем Dock"
+        };
+        dockCheck.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "TextBrush");
+        dockCheck.Click += (_, _) => { ToggleShowInDock(item); render(); };
+        fields.Children.Add(dockCheck);
+        if (!string.IsNullOrWhiteSpace(item.Group))
+        {
+            fields.Children.Add(InspectorField("Группа", item.Group));
+        }
         fields.Children.Add(InspectorField("Адрес", item.Address, mono: true, copy: () => Copy(item.Address, $"Адрес скопирован: {item.Name}")));
         if (!string.IsNullOrWhiteSpace(item.Login))
         {

@@ -1,4 +1,4 @@
-﻿namespace DevCockpit;
+namespace DevCockpit;
 
 public sealed class ProjectProfile
 {
@@ -35,6 +35,12 @@ public sealed class NoteItem
     public bool IsImportant { get; set; }
     public Guid? WorkspaceId { get; set; }
 
+    /// <summary>3.0: группа / бывший проект для фильтрации и сортировки.</summary>
+    public string Group { get; set; } = "";
+
+    /// <summary>3.0: путь к прикреплённому скриншоту из Мгновенного Инбокса (Ctrl+V).</summary>
+    public string ImagePath { get; set; } = "";
+
     public override string ToString() => string.IsNullOrWhiteSpace(Title) ? "(без заголовка)" : Title;
 }
 
@@ -63,6 +69,12 @@ public sealed class ConnectionItem
 
     /// <summary>Глобальная горячая клавиша подключения, например «Ctrl+Alt+2». Пусто — нет.</summary>
     public string Hotkey { get; set; } = "";
+
+    /// <summary>3.0: показывать ли подключение в радиальном/плавающем Dock.</summary>
+    public bool ShowInDock { get; set; }
+
+    /// <summary>3.0: группа / бывший проект для фильтрации и сортировки.</summary>
+    public string Group { get; set; } = "";
 
     public override string ToString() => string.IsNullOrWhiteSpace(Name) ? "(без названия)" : Name;
 }
@@ -159,6 +171,24 @@ public sealed class AppSettingsData
     public bool ClipboardHistoryEnabled { get; set; } = true;
     public bool ClipboardHistorySave { get; set; }
 
+    /// <summary>3.0: выполнена ли автоматическая миграция заметок, задач и подключений из «Проектов».</summary>
+    public bool MigratedFromProjectsV3 { get; set; }
+
+    /// <summary>3.0: выставлены ли начальные галочки «Показывать в Dock» для подключений.</summary>
+    public bool ShowInDockInitializedV3 { get; set; }
+
+    /// <summary>3.0: показывать стеклянную пилюлю Dynamic Island сверху экрана.</summary>
+    public bool DynamicIslandEnabled { get; set; } = true;
+
+    /// <summary>3.0: показывать личный раздел «Медиа и хотелки».</summary>
+    public bool ShowMediaShelfSection { get; set; } = true;
+
+    /// <summary>3.0: сортировка заметок (recent, title, group) и задач (status, date, title, group).</summary>
+    public string NotesSort { get; set; } = "recent";
+    public string TasksSort { get; set; } = "status";
+
+    /// <summary>3.0: заголовок последней открытой манги для карточки «Продолжить» в Личном Хабе.</summary>
+    public string MangaLastTitle { get; set; } = "";
 }
 
 public sealed record SelectOption(string Label, string Value)
@@ -184,6 +214,9 @@ public sealed class TaskItem
     public string TelegramKey { get; set; } = "";
     public string TelegramExternalId { get; set; } = "";
     public DateTime? WorkStartedAt { get; set; }
+
+    /// <summary>3.0: группа / бывший проект для фильтрации и сортировки.</summary>
+    public string Group { get; set; } = "";
 }
 
 public sealed class TasksStoreData
@@ -242,4 +275,41 @@ public sealed class ScanResult
     public List<string> Workspaces { get; } = [];
     public List<XmlFolderInfo> XmlFolders { get; } = [];
     public List<string> ResultFiles { get; } = [];
+}
+
+/// <summary>3.0: элемент личной полки «Медиа и хотелки» (игры, фильмы, манга, гаджеты).</summary>
+public sealed class MediaShelfItem
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Title { get; set; } = "";
+    /// <summary>Игры | Фильмы и сериалы | Манга | Гаджеты</summary>
+    public string Category { get; set; } = "Игры";
+    /// <summary>Хочу | В процессе | Готово</summary>
+    public string Status { get; set; } = "Хочу";
+    public string Url { get; set; } = "";
+    public string CoverUrl { get; set; } = "";
+    public string CoverLocalPath { get; set; } = "";
+    public int Rating { get; set; }
+    public string Note { get; set; } = "";
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+    public DateTime UpdatedAt { get; set; } = DateTime.Now;
+
+    public string StatusDisplayLabel() => Status switch
+    {
+        "В процессе" => Category switch
+        {
+            "Игры" => "Играю",
+            "Фильмы и сериалы" => "Смотрю",
+            "Манга" => "Читаю",
+            "Гаджеты" => "Выбираю",
+            _ => "В процессе"
+        },
+        "Готово" => Category == "Гаджеты" ? "Куплено" : "Готово",
+        _ => "Хочу"
+    };
+}
+
+public sealed class MediaShelfStoreData
+{
+    public List<MediaShelfItem> Items { get; set; } = [];
 }
